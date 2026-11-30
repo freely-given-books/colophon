@@ -239,6 +239,16 @@ A point version's release (0.65.1) keeps the front covers (`-front.png`) the EPU
 from the covers' Typst, with its EPUBs; 2026.11.24.2 lacked them (the Institutes' covers are
 their own design, so no print build makes the PNGs) and the site showed no covers.
 
+**Site data is a gate** (0.66.0; the site owner, 2026-11-26, the editor, 2026-11-29: "make sure that info
+makes it in every time"): every edition needs, in `books/publishing.toml` under its unit, a `year` (a whole
+number: the date signed in the book, else its first printing) and a reader's `description`; a Modern English
+edition takes its book's unless its own table gives them. A book in volumes may give `volume_descriptions`,
+one per volume up to the edition's highest (a Modern's are numbered as its book's), sent as each volume's
+`description` in `site.json`. `gate_site` runs with the other gates on `sign` and `make` (and on an edition
+`make` reuses), and `status` lists what is missing, so books.freely.giving's sync, which uses these only for a
+book new to the site, can always build the book's page from our data. A Modern English edition with no `tags`
+of its own goes out as `["modernized"]`, the Classic's default `["classic"]`.
+
 `make` also records each print book's facts in `catalog.json` (`printfacts.py`, 0.63.0), so a
 site never opens the PDFs: an interior PDF's file record gets `print` (`pages`, `width`,
 `height` in inches), a cover PDF's gets `wrap` (`spine` in inches, the spine's average
