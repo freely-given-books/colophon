@@ -89,6 +89,7 @@ def test_reuse_done_runs_its_cheap_gates(made, monkeypatch):
     root = out / "r"
     root.mkdir()
     monkeypatch.setattr(release, "gate_record", lambda s, trial=False: [])
+    monkeypatch.setattr(release, "gate_site", lambda s: [])
     monkeypatch.setattr(release, "uncommitted", lambda d: [])
     monkeypatch.setattr(release.fgb, "Book", lambda d: None)
     monkeypatch.setattr(release, "entry", lambda s, bk, files, carried=False:
@@ -98,6 +99,11 @@ def test_reuse_done_runs_its_cheap_gates(made, monkeypatch):
     # a record that no longer passes, or uncommitted files: built, so the gate says why
     monkeypatch.setattr(release, "gate_record", lambda s, trial=False: ["bad"])
     assert release.reuse(s, "key1", release.Store(out), root, False) is None
+    # nor without its site data in books/publishing.toml
+    monkeypatch.setattr(release, "gate_record", lambda s, trial=False: [])
+    monkeypatch.setattr(release, "gate_site", lambda s: ["no year"])
+    assert release.reuse(s, "key1", release.Store(out), root, False) is None
+    monkeypatch.setattr(release, "gate_site", lambda s: [])
     monkeypatch.setattr(release, "gate_record", lambda s, trial=False: [])
     monkeypatch.setattr(release, "uncommitted", lambda d: ["books/a/book/x.typ"])
     assert release.reuse(s, "key1", release.Store(out), root, False) is None

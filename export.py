@@ -62,7 +62,9 @@ the owner the plan (which books change, which are new) before writing.
   `<author>/<book>/modern`, `edition` `modern`: its own paperback, version,
   Lulu link and files, all named `-modern`), `slug` (the site's book slug;
   `<book>-modern` for a Modern English edition unless publishing.toml says), `title`, `author`, `version`, `summary`, `year` (first
-  published), `description` (a sentence or two for readers), `tags`, `pages` (each
+  published), `description` (a sentence or two for readers; a book in volumes may also give each
+  edition its own `description`, what that volume holds), `tags` ("classic", or
+  "modernized" for a Modern English edition), `pages` (each
   print PDF's page count), `lulu` (the paperback's Lulu page; a list, one per
   volume, for a book in volumes; `""` = none yet), `note` (anything particular
   to this book's import: follow it), `files`. `print_volumes`: paperbacks that
@@ -246,9 +248,10 @@ def site_manifest(rel):
         p = pub.get(b.get("unit", b["book"]), {})
         modern = b.get("edition") == "modern"
         if modern:
-            # the book's year, description and tags, unless its own table says
+            # the book's year, description and volume descriptions, unless its own
+            # table says (not its tags: a Modern English edition is "modernized")
             p = {**{k: v for k, v in pub.get(b["book"], {}).items()
-                    if k in ("year", "description", "tags")}, **p}
+                    if k in ("year", "description", "volume_descriptions")}, **p}
         if not any(kind(f["name"]) == "epub" for f in b["files"]):
             # a print volume: its books are editions of their own, with their ebooks
             volume = REPO / "books" / b["book"] / "volume.toml"
@@ -272,22 +275,30 @@ def site_manifest(rel):
             m = re.search(r"-vol-(\d+)", f)
             vols.setdefault(int(m.group(1)) if m else None, {})[k] = f
         links = p.get("lulu", "")
+        # one description per volume (volume_descriptions), so a book in volumes can
+        # have a page per volume that says what that volume holds
+        vdesc = p.get("volume_descriptions") or []
         editions = []
         for n in sorted(vols, key=lambda n: n or 0):
             files = vols[n]
             lulu = (links[n - 1] if n and n <= len(links) else "") \
                 if isinstance(links, list) else links
-            editions.append({
+            ed = {
                 "slug": f"{slug}-volume-{n}" if n else slug, "volume": n,
                 "lulu": lulu,
                 "pages": page_count(rel / files["pdf"]) if "pdf" in files else None,
-                "files": files})
+                "files": files}
+            if n and n <= len(vdesc):
+                ed["description"] = vdesc[n - 1]
+            editions.append(ed)
         books.append({"book": b["book"], "unit": b.get("unit", b["book"]),
                       "edition": b.get("edition", "classic"),
                       "title": b["title"], "author": b["author"],
                       "version": b["version"], "summary": b["summary"],
                       "year": p.get("year"), "description": p.get("description", ""),
-                      "tags": p.get("tags", ["classic"]),
+                      # the site's tags: "classic", or "modernized" for a classic
+                      # in modern English (the site owner, 2026-11-24)
+                      "tags": p.get("tags", ["modernized" if modern else "classic"]),
                       "note": p.get("note", ""), "editions": editions})
     data = {"schema": 1, "release": cat["release"],
             "download": f"https://github.com/{GITHUB}/releases/download/{cat['release']}/",

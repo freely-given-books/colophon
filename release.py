@@ -655,6 +655,62 @@ def gate_volume_record(s, trial=False):
     return bad
 
 
+# what books.freely.giving needs of each edition in books/publishing.toml, so its sync can build
+# the book's page from our data alone (the site owner, 2026-11-26; the editor, 2026-11-29: "make
+# sure that info makes it in every time"). A Modern English edition takes its book's unless its
+# own table gives them. The site uses them only for a book new to it, so they are needed before
+# the edition's first release, not after.
+SITE_KEYS = ("year", "description", "tags", "volume_descriptions")
+
+
+def site_meta(unit, pub):
+    """The publishing.toml entry for a release unit, a Modern English edition's
+    filled from its book's for the site keys it does not give."""
+    p = dict(pub.get(unit, {}))
+    if unit.endswith("/" + MODERN):
+        base = pub.get(unit[:-len("/" + MODERN)], {})
+        p = {**{k: v for k, v in base.items() if k in SITE_KEYS}, **p}
+    return p
+
+
+def site_volumes(d, edition):
+    """The highest volume number an edition has (its EPUB volumes; for the Modern,
+    those with a modern edition, which may come a few at a time), or 0 for a
+    book in one volume."""
+    vols = fgb.Book(d).cfg.get("EPUB", {}).get("volumes") or []
+    return max([i + 1 for i, v in enumerate(vols) if edition != MODERN or v.get("modern")],
+               default=0)
+
+
+def gate_site(s):
+    """The site data in books/publishing.toml: a year (a whole number: the date
+    signed in the book, else its first printing) and a description for readers;
+    volume_descriptions, if given, one for each volume up to the edition's highest
+    (a Modern English edition takes its book's, numbered alike). A print volume is listed on
+    the site through its books, so it needs none of its own."""
+    if s.get("volume"):
+        return []
+    pub = tomllib.loads(PUBLISHING.read_text(encoding="utf-8")) if PUBLISHING.exists() else {}
+    p, where = site_meta(s["unit"], pub), f'books/publishing.toml ["{s["unit"]}"]'
+    bad = []
+    if not isinstance(p.get("year"), int) or isinstance(p.get("year"), bool):
+        bad.append(f"no year in {where} (the date signed in the book, else its first printing)")
+    if not isinstance(p.get("description"), str) or not p["description"].strip():
+        bad.append(f"no description in {where} (a sentence or two for readers)")
+    if "tags" in p and not (isinstance(p["tags"], list) and p["tags"]
+                            and all(isinstance(t, str) and t for t in p["tags"])):
+        bad.append(f"tags in {where}: a list of words, or leave it out")
+    vd = p.get("volume_descriptions")
+    if vd is not None:
+        n = site_volumes(s["dir"], s["edition"])
+        if not (isinstance(vd, list) and all(isinstance(x, str) and x.strip() for x in vd)):
+            bad.append(f"volume_descriptions in {where}: one description per volume")
+        elif len(vd) < n:
+            bad.append(f"volume_descriptions in {where}: {len(vd)} given, the edition "
+                       f"has volume {n}")
+    return bad
+
+
 def gate_report(d):
     report = d / "source" / "review-report.md"
     entries, _counts = fgb.report_entries(report)
@@ -694,7 +750,7 @@ def run_gates(s, outdir, log=print, trial=False):
     own files and build (verify and report are the TEI's: the Classic's)."""
     d = s["dir"]
     modern = s.get("edition") == MODERN
-    res = {"record": gate_record(s, trial), "clean": []}
+    res = {"record": gate_record(s, trial), "site": gate_site(s), "clean": []}
     if not s.get("volume") and not modern:
         res["report"] = gate_report(d)
     dirty = uncommitted(d)
@@ -859,9 +915,12 @@ def cmd_status(a):
             print(f"::warning::{s['name']} changed since its sign-off "
                   f"({t['tag']}); the next release carries its signed version until it "
                   "is signed off again")
-        bad = gate_record(s)
+        bad = gate_record(s) + gate_site(s)
         for p in bad:
             print(f"      {p}")
+        if gh and gate_site(s):
+            print(f"::warning::{s['name']}: site data missing in books/publishing.toml "
+                  "(year, description); it cannot be signed off or released without it")
         if a.check:
             with tempfile.TemporaryDirectory(prefix="fgb-release-") as tmp:
                 _files, res = run_gates(s, Path(tmp), log=lambda *_: None)
@@ -1541,7 +1600,7 @@ def reuse(s, key, store, root, trial, carried=False):
     A done edition still passes its record and clean gates (the rest are its
     sign-off's text and the tools, which the key holds)."""
     if not carried:
-        res = {"record": gate_record(s, trial), "clean": []}
+        res = {"record": gate_record(s, trial), "site": gate_site(s), "clean": []}
         dirty = uncommitted(s["dir"])
         if s.get("build"):
             dirty = own_changes(s["dir"], s["edition"], None, dirty)
