@@ -44,7 +44,8 @@ works from any folder.
                                   since); release.py has the rest:
   ./fgb release record|sign BOOK  a book's RELEASE.toml; the editor's sign-off
                                   (--modern: of its Modern English edition, a
-                                  release of its own; a print volume's too)
+                                  release of its own; a print volume's too;
+                                  a one-book volume's books have none)
   ./fgb release make              every done book, checked and built, into
                                   dist/release/<date>/ and the stable branch
   ./fgb export DIR [--release R]  the newest release (or R) laid out for the
@@ -92,13 +93,35 @@ files and a volume.toml:
 
 Its print files #include the books' chapters/typ (../<book>/chapters/typ/...)
 and nothing of any other book. ./fgb build and ./fgb pdf make its PDFs and
-covers with the usual Lulu and page checks; it has no TEI and no EPUB.
+covers with the usual Lulu and page checks; it has no TEI and no EPUB (unless
+it is one book: below).
 ./fgb release gives it a RELEASE.toml naming the signed version of each book
 it is made from, and holds it back when one of them changes (release.py).
 A -modern print file (owen-on-sin-modern.typ, including the books'
 chapters/modern; its cover cover-modern.typ) is the volume's Modern English
 edition, released on its own like a book's (sign --modern), made from the
 books' Modern English sign-offs ([modern] in its RELEASE.toml).
+
+A print volume that is one book everywhere (A Surprising Work of God) says so,
+opting in:
+
+  one_book = true                 # one book: one ebook per edition, one site
+                                  # entry, one sign-off; its books are not
+                                  # released on their own
+  [epub]                          # optional, as EPUB in editorial.py; defaults:
+  front = "ebook-front.html"      # its own ebook-front.html, cover.typ,
+  css = ["../../resources/css/ebook.css", "ebook-override.css"]
+  [epub.modern]                   # <folder>.epub; the Modern English edition
+  front = "ebook-front-modern.html"  # (with a -modern print file): <folder>-
+                                  # modern.epub, cover-modern.typ, the books'
+                                  # chapters/modern, ebook-front-modern.html
+
+./fgb build and ./fgb epub then make its EPUBs too, from its books' TEIs (or
+chapters/modern) in the order of books, each under a part page with that
+book's title (tei_epub.py with several TEIs), and its reader and comparison
+pages. ./fgb release treats it as a book made of its books' folders: its
+RELEASE.toml lists their sources, its gates run on their TEIs too, and they
+have no release of their own (release.py).
 """
 
 import argparse

@@ -72,6 +72,8 @@ the owner the plan (which books change, which are new) before writing.
   each of those books has its own entry with its ebook. A volume's Modern English
   edition is a print volume of its own (`unit` `<author>/<book>/modern`, `edition`
   `modern`, files named `-modern`), made from its books' Modern English editions.
+  A print volume that is one book (A Surprising Work of God) is a `books` entry
+  like any other, with its own ebooks; its books have no entries of their own.
 - `catalog.json`: the full release record (sign-offs, sources, witnesses,
   fidelity counts). Reference only.
 - `<author>/<book>/`:
@@ -242,7 +244,15 @@ def site_manifest(rel):
     cat = json.loads((rel / "catalog.json").read_text(encoding="utf-8"))
     pub = tomllib.loads(PUBLISHING.read_text(encoding="utf-8")) if PUBLISHING.exists() else {}
     books, print_volumes = [], []
+    # the books of a one-book volume (volume.toml one_book) are not site books of their
+    # own: the volume is, as a book (its ebooks make it an edition the site lists)
+    parts = set()
+    for v in fgb.volumes():
+        if fgb.Book(v).one_book:
+            parts.update(fgb.Book(v).parts())
     for b in cat["books"]:
+        if b["book"] in parts:
+            continue
         # a Modern English edition is an entry of its own (its own version, Lulu
         # link and files): books/publishing.toml's ["<author>/<book>/modern"]
         p = pub.get(b.get("unit", b["book"]), {})
