@@ -9,6 +9,11 @@ options fold away.
 
   python3 tei_review.py EDITION.tei.xml OUT.html [--before FILE] [--after FILE]
                         [--only vol-1/]
+  python3 tei_review.py A.tei.xml B.tei.xml ... OUT.html --part-title "Book A" ...
+
+Several TEIs (a print volume that is one book, fgb.py's one_book) make one
+page: each book's divisions after a part heading of its own (--part-title, one
+per TEI), its printed column labelled with its own printing.
 
 It is for reading only. Make changes in chapters/typ and rebuild the TEI
 (build_tei.py --review), then run this again.
@@ -571,82 +576,38 @@ def page(title, L, sections, toc, public=False, subtitle=None, reader=None):
 """
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("tei")
-    ap.add_argument("out")
-    ap.add_argument("--chapters", default="chapters/typ",
-                    help="where the editable files are, as shown on the page")
-    ap.add_argument("--before", action="append", default=[],
-                    help="modern page before the text (.typ or .html); repeatable")
-    ap.add_argument("--after", action="append", default=[],
-                    help="modern page after the text; repeatable")
-    ap.add_argument("--only", metavar="PREFIX",
-                    help="only the files whose path starts with PREFIX, e.g. vol-1/ "
-                    "(a big book is easier to read a volume at a time)")
-    ap.add_argument("--typst-root",
-                    help="Typst --root for .typ pages (default: the book folder)")
-    ap.add_argument("--public", action="store_true",
-                    help="the page for readers (a release): no editor's file paths, "
-                         "changes said to be by rule or by the editor, opening on the "
-                         "wording changes with a note on how to read it")
-    ap.add_argument("--title", help="the book's title (default: the TEI's)")
-    ap.add_argument("--reader", help="link to the reader page (a release's)")
-    ap.add_argument("--subtitle", help='the line under it (default: "printed YEAR and this edition")')
-    a = ap.parse_args()
-    root = etree.parse(a.tei).getroot()
+def labels(root):
+    """What a TEI's printed text is called on the page: its printing's year, or
+    the CCEL text it is set from."""
     date = root.find(f".//{T}sourceDesc//{T}date")
     m_ = re.search(r"1[5-8]\d\d", "".join(date.itertext()) if date is not None else "")
     year = m_.group(0) if m_ else "print"
     sd = root.find(f".//{T}sourceDesc")
     if "CCEL" in " ".join(sd.itertext() if sd is not None else []):
         # a CCEL text: the comparison is with the text the edition is set from
-        L = dict(short="CCEL text", sub="the CCEL text and this edition", tip="CCEL",
-                 source='<b>the CCEL text</b> this edition is set from (Christian Classics '
-                        'Ethereal Library, ccel.org)', was="the CCEL text has",
-                 rule="quotation marks and dashes set as the edition sets them",
-                 missing="Not in the CCEL text.", meta="not in the CCEL text")
-    else:
-        L = dict(short=f"Printed {year}", sub=f"printed {year} and this edition", tip=year,
-                 source=f"the text as it was <b>printed in {year}</b>", was="was printed",
-                 rule="the old spelling or letterforms brought up to date (vnto → unto, ſ → s)",
-                 missing=f"Not in the {year} printing.", meta=f"not in the {year} printing")
-    o, m = ReviewR("orig", "o-", L["tip"]), ReviewR("reg", "m-", L["tip"])
+        return dict(year=year, short="CCEL text", sub="the CCEL text and this edition", tip="CCEL",
+                    source='<b>the CCEL text</b> this edition is set from (Christian Classics '
+                           'Ethereal Library, ccel.org)', was="the CCEL text has",
+                    rule="quotation marks and dashes set as the edition sets them",
+                    missing="Not in the CCEL text.", meta="not in the CCEL text")
+    return dict(year=year, short=f"Printed {year}", sub=f"printed {year} and this edition", tip=year,
+                source=f"the text as it was <b>printed in {year}</b>", was="was printed",
+                rule="the old spelling or letterforms brought up to date (vnto → unto, ſ → s)",
+                missing=f"Not in the {year} printing.", meta=f"not in the {year} printing")
+
+
+def book_sections(a, tei, root, L, pre, sections, toc):
+    """One TEI's sections of the page (and contents entries), its ids
+    prefixed with pre (several TEIs on one page)."""
+    o, m = ReviewR("orig", f"o-{pre}", L["tip"]), ReviewR("reg", f"m-{pre}", L["tip"])
     if a.public:
         o.public = m.public = True
         o.rule_name = m.rule_name = "rule"
-    cfg = layout.settings(a.tei)
+    cfg = layout.settings(tei)
     if cfg.get("SMALLCAPS"):        # the printed column shows the capitals as printed
         m.settings = dict(getattr(m, "settings", {}), SMALLCAPS=cfg["SMALLCAPS"])
     o.index(root)
     m.index(root)
-    sections, toc = [], []
-    typst_root = Path(a.typst_root) if a.typst_root else Path(a.tei).resolve().parent.parent
-    notes_used = [0]
-
-    def modern(path, where):
-        path = Path(path)
-        if path.suffix == ".typ":
-            frag, k = typst_page(path, typst_root, notes_used[0] + 1)
-            notes_used[0] += k
-        else:
-            frag = path.read_text(encoding="utf-8").strip()
-        ident = f"{where}-{re.sub(r'[^a-z0-9]+', '-', path.stem.lower())}"
-        h = re.search(r"<h[1-6][^>]*>(.*?)</h[1-6]>", frag, re.S)
-        name = html.unescape(re.sub(r"<[^>]+>", "", h.group(1))).strip() if h else path.stem
-        sections.append(
-            f'<section class="div" id="{ident}"><h2>{html.escape(name)}</h2>'
-            + (f'<div class="meta">modern matter, {L["meta"]}</div>' if a.public else
-               f'<div class="meta">modern matter, not in the {year} text and not in the TEI'
-               f' · edit <code>{html.escape(str(path))}</code></div>')
-            +
-            f'<div class="row modern"><div class="orig">{L["missing"]}</div>'
-            f'<div class="reg">{frag}</div></div></section>')
-        toc.append(f'<a href="#{ident}">{html.escape(name)}</a>')
-
-    for f in a.before:
-        modern(f, "before")
     for ident, fname, ftitle, unit in division_units(root, cfg):
         if a.only and not fname.startswith(a.only):
             continue
@@ -666,7 +627,7 @@ def main():
         meta = ("" if a.public else
                 f'<div class="meta">edit in <code>{html.escape(a.chapters)}/{fname}'
                 f'</code> · editor decisions: {summary}</div>')
-        body = [f'<section class="div" id="{ident}"><h2>{name}</h2>', meta,
+        body = [f'<section class="div" id="{pre}{ident}"><h2>{name}</h2>', meta,
                 f'<div class="row colhead"><div>{L["short"]}</div><div>Edition</div></div>',
                 f'<div class="row head"><div class="orig">{"".join(oh)}</div>'
                 f'<div class="reg">{"".join(mh)}</div></div>']
@@ -689,11 +650,86 @@ def main():
                         f'<div class="reg">{mb}</div></div>')
         body.append("</section>")
         sections.append("\n".join(body))
-        toc.append(f'<a href="#{ident}">{html.escape(html.unescape(name))}</a>')
+        toc.append(f'<a href="#{pre}{ident}">{html.escape(html.unescape(name))}</a>')
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("tei", nargs="+", help="the TEI (several: one page of several books)")
+    ap.add_argument("out")
+    ap.add_argument("--part-title", action="append", default=[],
+                    help="several TEIs: the part title of each, in order")
+    ap.add_argument("--chapters", default="chapters/typ",
+                    help="where the editable files are, as shown on the page")
+    ap.add_argument("--before", action="append", default=[],
+                    help="modern page before the text (.typ or .html); repeatable")
+    ap.add_argument("--after", action="append", default=[],
+                    help="modern page after the text; repeatable")
+    ap.add_argument("--only", metavar="PREFIX",
+                    help="only the files whose path starts with PREFIX, e.g. vol-1/ "
+                    "(a big book is easier to read a volume at a time)")
+    ap.add_argument("--typst-root",
+                    help="Typst --root for .typ pages (default: the book folder)")
+    ap.add_argument("--public", action="store_true",
+                    help="the page for readers (a release): no editor's file paths, "
+                         "changes said to be by rule or by the editor, opening on the "
+                         "wording changes with a note on how to read it")
+    ap.add_argument("--title", help="the book's title (default: the TEI's)")
+    ap.add_argument("--reader", help="link to the reader page (a release's)")
+    ap.add_argument("--subtitle", help='the line under it (default: "printed YEAR and this edition")')
+    a = ap.parse_args()
+    if a.part_title and len(a.part_title) != len(a.tei):
+        ap.error(f"--part-title: one per TEI ({len(a.tei)} TEIs, {len(a.part_title)} titles)")
+    roots = [etree.parse(t).getroot() for t in a.tei]
+    labs = [labels(r) for r in roots]
+    L = labs[0]
+    if len({x["short"] for x in labs}) > 1:
+        # books printed in different years: the page speaks of "the printing", each
+        # book's printed column names its own
+        years = ", ".join(dict.fromkeys(x["tip"] for x in labs))
+        L = dict(year="print", short="Printed", sub="as first printed and this edition", tip="print",
+                 source=f"the text as each part was <b>first printed</b> ({years})",
+                 was="was printed", rule=labs[0]["rule"],
+                 missing="Not in the printing.", meta="not in the printing")
+    sections, toc = [], []
+    typst_root = Path(a.typst_root) if a.typst_root else Path(a.tei[0]).resolve().parent.parent
+    notes_used = [0]
+
+    def modern(path, where):
+        path = Path(path)
+        if path.suffix == ".typ":
+            frag, k = typst_page(path, typst_root, notes_used[0] + 1)
+            notes_used[0] += k
+        else:
+            frag = path.read_text(encoding="utf-8").strip()
+        ident = f"{where}-{re.sub(r'[^a-z0-9]+', '-', path.stem.lower())}"
+        h = re.search(r"<h[1-6][^>]*>(.*?)</h[1-6]>", frag, re.S)
+        name = html.unescape(re.sub(r"<[^>]+>", "", h.group(1))).strip() if h else path.stem
+        sections.append(
+            f'<section class="div" id="{ident}"><h2>{html.escape(name)}</h2>'
+            + (f'<div class="meta">modern matter, {L["meta"]}</div>' if a.public else
+               f'<div class="meta">modern matter, not in the {L["year"]} text and not in the TEI'
+               f' · edit <code>{html.escape(str(path))}</code></div>')
+            +
+            f'<div class="row modern"><div class="orig">{L["missing"]}</div>'
+            f'<div class="reg">{frag}</div></div></section>')
+        toc.append(f'<a href="#{ident}">{html.escape(name)}</a>')
+
+    for f in a.before:
+        modern(f, "before")
+    for k, (tei, root) in enumerate(zip(a.tei, roots)):
+        pre = f"p{k + 1}-" if len(a.tei) > 1 else ""
+        if a.part_title:
+            pid = f"{pre}part"
+            title = html.escape(a.part_title[k], quote=False)
+            sections.append(f'<section class="div part" id="{pid}"><h2>{title}</h2></section>')
+            toc.append(f'<a href="#{pid}"><b>{title}</b></a>')
+        book_sections(a, tei, root, labs[k], pre, sections, toc)
     for f in a.after:
         modern(f, "after")
     Path(a.out).write_text(
-        page(a.title or tei_title(root), L, "\n".join(sections), " · ".join(toc),
+        page(a.title or tei_title(roots[0]), L, "\n".join(sections), " · ".join(toc),
              public=a.public, subtitle=a.subtitle, reader=a.reader),
         encoding="utf-8")
     extra = len(a.before) + len(a.after)

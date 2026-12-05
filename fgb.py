@@ -172,6 +172,46 @@ class Book:
             self.volume = tomllib.loads((path / VOLUME).read_text(encoding="utf-8"))
             self.cfg = {k.upper(): self.volume[k] for k in ("print", "covers")
                         if self.volume.get(k)}
+            if self.one_book:
+                self.cfg["EPUB"] = self.volume_epub()
+
+    @property
+    def one_book(self):
+        """A print volume that is one book everywhere (volume.toml one_book =
+        true): one ebook per edition made from its books' texts, one site
+        entry, one sign-off; its books are not released on their own."""
+        return bool((self.volume or {}).get("one_book"))
+
+    def members(self):
+        """A print volume's books, as Book folders beside it (in the same
+        checkout: a sign-off's build has its own)."""
+        return [self.dir.parent.parent / p for p in self.parts()]
+
+    def volume_epub(self):
+        """A one-book volume's EPUB settings, as a book's EPUB in editorial.py:
+        its title and author, <folder>.epub, its own ebook-front.html,
+        cover.typ and ebook-override.css if it has them, and "books", the books
+        whose texts it is made from (each under a part page with its own
+        title); a Modern English edition (from the books' chapters/modern) when
+        it has a -modern print file. volume.toml's [epub] table (and
+        [epub.modern]) overrides any of them."""
+        v, d = self.volume, self.dir
+        has = lambda f: f if (d / f).exists() else None
+        e = {"title": v.get("title", d.name), "author": v.get("author", ""),
+             "file": d.name + ".epub", "front": has("ebook-front.html"),
+             "cover": has("cover.typ"),
+             "css": ["../../resources/css/ebook.css"] + ([has("ebook-override.css")]
+                                                        if has("ebook-override.css") else []),
+             "books": self.parts()}
+        if any(modern_name(f) for f in self.cfg.get("PRINT") or [d.name + ".typ"]):
+            e["modern"] = {"file": d.name + "-modern.epub", "chapters": "chapters/modern",
+                           "front": has("ebook-front-modern.html") or e["front"],
+                           "cover": has("cover-modern.typ") or e["cover"]}
+        own = dict(v.get("epub") or {})
+        if "modern" in own and "modern" in e:
+            own["modern"] = {**e["modern"], **own["modern"]}
+        e.update(own)
+        return {k: x for k, x in e.items() if x is not None}
 
     @property
     def name(self):
@@ -556,7 +596,14 @@ def build_web(bk, outdir, built, link=lambda name: name):
         extra = (["--only", v["files"][0]] if v else
                  [x for f in side.get("before", []) for x in ("--before", bk.dir / f)] +
                  [x for f in side.get("after", []) for x in ("--after", bk.dir / f)])
-        run(PY, HERE / "tei_review.py", bk.tei, compare, "--public", "--title", title,
+        if bk.one_book:
+            # a one-book volume: its books' printed texts beside its edition, one after another
+            parts = [Book(m) for m in bk.members()]
+            teis = [m.tei for m in parts]
+            extra = [x for m in parts for x in ("--part-title", m.title)]
+        else:
+            teis = [bk.tei]
+        run(PY, HERE / "tei_review.py", *teis, compare, "--public", "--title", title,
             "--reader", link(reader.name), *extra, cwd=bk.dir, quiet=True)
         outs += [reader, compare]
         if v and (bk.dir / "parallel" / "sources.json").exists():
@@ -570,7 +617,13 @@ def build_web(bk, outdir, built, link=lambda name: name):
 
 def build_one_epub(bk, outdir, e, root=REPO):
     out = outdir / e.get("file", bk.dir.name + ".epub")
-    args = [PY, HERE / "tei_epub.py", bk.tei, out, "--title", e["title"],
+    if e.get("books"):
+        # a one-book volume: its books' texts, each under a part page with its own title
+        parts = [Book(m) for m in bk.members()]
+        teis = [m.tei for m in parts]
+    else:
+        teis = [bk.tei]
+    args = [PY, HERE / "tei_epub.py", *teis, out, "--title", e["title"],
             "--author", e["author"]]
     if e.get("front"):
         args += ["--front", bk.dir / e["front"]]
@@ -590,7 +643,12 @@ def build_one_epub(bk, outdir, e, root=REPO):
         args += ["--toc-depth", e["toc_depth"]]
     for f in e.get("files", []):
         args += ["--files", f]
-    if e.get("chapters"):
+    if e.get("books"):
+        for m in parts:
+            args += ["--part-title", m.title]
+            if e.get("chapters"):
+                args += ["--chapters", m.dir / e["chapters"]]
+    elif e.get("chapters"):
         args += ["--chapters", bk.dir / e["chapters"]]
     run(*args, cwd=bk.dir)
     if shutil.which("epubcheck"):
@@ -793,7 +851,10 @@ def volume_numbers(given):
 
 
 def cmd_epub(a):
-    bk = Book(find_book(a.book))
+    bk = Book(find_book(a.book, volumes_too=True))
+    if bk.volume and not bk.one_book:
+        sys.exit(f"{bk.name} is a print volume: no EPUB of its own (its books have theirs; "
+                 "one_book = true in its volume.toml makes it one book, with one)")
     vols = volume_numbers(a.volume)
     check_volumes(bk, vols)
     build_epub(bk, dist_dir(bk), volumes=vols)
@@ -962,7 +1023,7 @@ def cmd_build(a):
             files = []
             if "pdf" in kinds:
                 files += build_pdf(bk, outdir, covers=True, volumes=vols)
-            if bk.volume:
+            if bk.volume and not bk.one_book:
                 # print only: its books' ebooks are their own
                 print(f"a print volume of {', '.join(bk.parts())}: no EPUB")
             elif "epub" in kinds:
