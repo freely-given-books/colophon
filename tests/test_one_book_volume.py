@@ -188,3 +188,27 @@ def test_one_epub_of_several_teis(vol, tmp_path):
                     "--title", "X", "--author", "A"], check=True, capture_output=True)
     names = zipfile.ZipFile(out).namelist()
     assert "OEBPS/chapter-01.xhtml" in names and not any("part" in n for n in names)
+
+
+def test_stable_keeps_the_books_with_the_volume(vol):
+    """`stable` has the volume's books' folders with it (as tagged when the
+    volume is carried), and no other book's."""
+    repo = vol.parents[2]
+    other = repo / "books" / "a" / "z"
+    other.mkdir()
+    (other / "README.md").write_text("z\n")
+    commit(repo, "another book")
+    tag(repo, "a/vol/v1")
+    s = release.state(vol)
+    assert s["done"] is False and s["holds"]       # unsigned: as a trial would take it
+    commit_, _ = release.stable_commit("r1", [s], "md\n", "{}\n", branch="stable-test")
+    tree = git(repo, "ls-tree", "-r", "--name-only", commit_, "books").splitlines()
+    assert {p.split("/")[2] for p in tree if p.count("/") >= 3} == {"vol", "x", "y"}
+    # a book changed since the sign-off: the volume is carried, its books as tagged
+    edit(vol.parent / "x", "chapters/typ/chapter-01.typ", "= Chapter One\nchanged\n")
+    s = release.state(vol)
+    assert s["changed"] == ["books/a/x/chapters/typ/chapter-01.typ"]
+    commit_, _ = release.stable_commit("r2", [], "md\n", "{}\n", branch="stable-test",
+                                       carried=[s])
+    assert git(repo, "show", f"{commit_}:books/a/x/chapters/typ/chapter-01.typ") == \
+        FILES["chapters/typ/chapter-01.typ"].strip()
