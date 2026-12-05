@@ -168,6 +168,22 @@ files and cover; a change to one of its books' Modern files holds back only
 the Modern volume, a Classic change only the Classic. `make` names its files as
 a Modern book's (owen-on-sin-v1-modern.pdf, owen-on-sin-v1-cover-modern.pdf).
 
+A print volume that is one book (volume.toml one_book = true: A Surprising Work
+of God) is released as a book is, not as a print volume: one ebook, paperback
+and site entry per edition, made from its books' texts, signed off once
+(<author>/<volume>/vN, and /modern/vN; point versions too). Its books are not
+release units of their own: `./fgb release` leaves them out, and record, sign
+and ready refuse them. Its RELEASE.toml is a book's, its [[source]] and
+[[witness]] entries its books' (`record` writes them from the books' folders
+and records, paths from the volume's folder: "../<book>/source/..."), with a
+summary and a [modern] table as a book's. Its sign-off covers its books'
+folders as well as its own: a change in any of them (to the files of that
+edition) holds it back, and its gates run on them all: record (every book's
+sources listed, checksums matching), site (its own year and description), clean
+(its folder and its books'), report and verify (each book's TEI), print and
+epub (its own print files, covers and ebooks). A release's `stable` branch
+keeps its books' folders with it.
+
 Signatures are checked against `allowed_signers` at the books repository's
 root (ssh-keygen's format), so anyone can check a tag the same way:
   git -c gpg.ssh.allowedSignersFile=allowed_signers tag -v <tag>
@@ -310,6 +326,56 @@ def editions(d):
     bk = fgb.Book(d)
     has = volume_has_modern(bk) if bk.volume is not None else has_modern(bk)
     return [CLASSIC, MODERN] if has or book_tags(d, MODERN) else [CLASSIC]
+
+
+def whole_books(d):
+    """The folders of a one-book volume's books (volume.toml one_book: one
+    release unit with them), [] for any other folder."""
+    if not (d / fgb.VOLUME).exists():
+        return []
+    bk = fgb.Book(d)
+    return bk.members() if bk.one_book else []
+
+
+def whole_of(d):
+    """The one-book volume a book belongs to (its folder), or None: such a
+    book is released only as part of it."""
+    for v in fgb.volumes():
+        if d.resolve() in [m.resolve() for m in whole_books(v)]:
+            return v
+    return None
+
+
+def not_part_of_whole(d):
+    """Exit when d is a book of a one-book volume (not released on its own)."""
+    v = whole_of(d)
+    if v is not None:
+        sys.exit(f"{slug(d)} is part of {slug(v)}, one book (one_book in its "
+                 f"{fgb.VOLUME}): it is released and signed off only as part of it "
+                 f"(./fgb release ... {slug(v)})")
+
+
+def unit_folders(s):
+    """The folders one release unit covers: its own, and a one-book volume's
+    books'."""
+    return [s["dir"]] + whole_books(s["dir"])
+
+
+def unit_changed_since(s, rev):
+    """changed_since over every folder of the unit (its edition's files)."""
+    return [f for d in unit_folders(s) for f in changed_since(d, rev, s["build"])]
+
+
+def unit_dirty(s):
+    """Uncommitted files of the unit's folders that hold its edition back."""
+    dirty = []
+    for d in unit_folders(s):
+        x = uncommitted(d)
+        if s.get("build") and x:
+            x = own_changes(d, s["edition"], None, x) if editions(d) != [CLASSIC] or \
+                d == s["dir"] else x
+        dirty += x
+    return dirty
 
 
 def edition_title(bk, edition):
@@ -526,13 +592,15 @@ def state(d, edition=CLASSIC):
          "build": edition if len(eds) > 1 else None,
          "record": None, "problems": [], "done": False,
          "volume": (d / fgb.VOLUME).exists()}
+    # a print volume that is one book: released as a book, its books' folders with it
+    s["one_book"] = bool(whole_books(d))
     rec = d / RECORD
     if rec.exists():
         try:
             s["record"] = tomllib.loads(rec.read_text(encoding="utf-8"))
         except tomllib.TOMLDecodeError as e:
             s["problems"].append(f"{RECORD}: {e}")
-    if s["volume"]:
+    if s["volume"] and not s["one_book"]:
         s["made_from"] = made_from(s)
     tags = book_tags(d, edition)
     s["tags"] = tags
@@ -544,8 +612,8 @@ def state(d, edition=CLASSIC):
     s["signed"], s["signature"] = signature(tags[0])
     if git("merge-base", "--is-ancestor", t["commit"], "HEAD", check=False).returncode:
         s["problems"].append(f"{tags[0]} is not in this branch's history")
-    s["changed"] = changed_since(d, tags[0], s["build"])
-    if s["volume"]:
+    s["changed"] = unit_changed_since(s, tags[0])
+    if s.get("made_from") is not None:
         # a book of the volume changed since the version it was made from: the
         # volume as signed off is no longer what its books would make now.
         # (Its record is the one at HEAD; a changed record changes the folder.)
@@ -574,11 +642,11 @@ def gate_record(s, trial=False):
     rec = s["record"]
     if rec is None:
         return [f"no {RECORD} (./fgb release record {s['slug']})"]
-    if s.get("volume"):
+    if s.get("volume") and not s.get("one_book"):
         return gate_volume_record(s, trial)
+    bad = list(fgb.volume_problems(s["dir"])) if s.get("one_book") else []
     if s.get("edition") == MODERN:
-        return gate_modern_record(s)
-    bad = []
+        return bad + gate_modern_record(s)
     srcs = rec.get("source", [])
     if not srcs:
         bad.append(f"{RECORD} lists no [[source]]")
@@ -590,6 +658,16 @@ def gate_record(s, trial=False):
             bad.append(f"{x['file']}: checksum differs from {RECORD}")
         if not x.get("description"):
             bad.append(f"{x.get('file')}: no description in {RECORD}")
+    if s.get("one_book"):
+        # each of its books' sources, as their folders hold them
+        if not rec.get("summary"):
+            bad.append(f"no summary in {RECORD}")
+        listed = {(s["dir"] / x.get("file", "")).resolve() for x in srcs}
+        for m in whole_books(s["dir"]):
+            for f in source_files(fgb.Book(m)):
+                if f.resolve() not in listed:
+                    bad.append(f"{slug(m)}: its source {f.relative_to(m).as_posix()} is "
+                               f"not in {RECORD} (./fgb release record {s['slug']})")
     return bad
 
 
@@ -688,7 +766,7 @@ def gate_site(s):
     volume_descriptions, if given, one for each volume up to the edition's highest
     (a Modern English edition takes its book's, numbered alike). A print volume is listed on
     the site through its books, so it needs none of its own."""
-    if s.get("volume"):
+    if s.get("volume") and not s.get("one_book"):
         return []
     pub = tomllib.loads(PUBLISHING.read_text(encoding="utf-8")) if PUBLISHING.exists() else {}
     p, where = site_meta(s["unit"], pub), f'books/publishing.toml ["{s["unit"]}"]'
@@ -751,15 +829,16 @@ def run_gates(s, outdir, log=print, trial=False):
     d = s["dir"]
     modern = s.get("edition") == MODERN
     res = {"record": gate_record(s, trial), "site": gate_site(s), "clean": []}
-    if not s.get("volume") and not modern:
-        res["report"] = gate_report(d)
-    dirty = uncommitted(d)
-    if s.get("build"):
-        dirty = own_changes(d, s["edition"], None, dirty)
+    # the TEIs: the book's, or a one-book volume's books'
+    texts = whole_books(d) if s.get("one_book") else [] if s.get("volume") else [d]
+    who = (lambda t: f"{slug(t)}: ") if s.get("one_book") else (lambda t: "")
+    if texts and not modern:
+        res["report"] = [who(t) + p for t in texts for p in gate_report(t)]
+    dirty = unit_dirty(s)
     if dirty:
         res["clean"] = [f"uncommitted: {', '.join(dirty[:5])}" +
                         (f" and {len(dirty) - 5} more" if len(dirty) > 5 else "")]
-    if s.get("volume"):
+    if s.get("volume") and not s.get("one_book"):
         log("  building ...")
         problems = []
         try:
@@ -774,7 +853,7 @@ def run_gates(s, outdir, log=print, trial=False):
         return files, res
     if not modern:
         log("  verify.py ...")
-        res["verify"] = gate_verify(d)
+        res["verify"] = [who(t) + p for t in texts for p in gate_verify(t)]
     log("  building ...")
     files, built = gate_builds(fgb.Book(d), outdir, s.get("build"))
     res["print"] = [p for p in built if "EPUB" not in p]
@@ -803,8 +882,11 @@ def show_gates(res):
 # -- commands -------------------------------------------------------------------
 
 def candidates():
-    return [d for d in fgb.book_dirs()
-            if (d / RECORD).exists() or book_tags(d) or book_tags(d, MODERN)]
+    """Every book with a record or a sign-off, but the books of a one-book
+    volume (released only as part of it)."""
+    parts = {m.resolve() for v in fgb.volumes() for m in whole_books(v)}
+    return [d for d in fgb.book_dirs() if d.resolve() not in parts and
+            ((d / RECORD).exists() or book_tags(d) or book_tags(d, MODERN))]
 
 
 def units():
@@ -828,7 +910,7 @@ def ready_note(s):
     r = ready_of(s)
     if not r:
         return ""
-    same = not changed_since(s["dir"], r["commit"], s["build"])
+    same = not unit_changed_since(s, r["commit"])
     return (f"; ready to sign since {r['date']} ({r['commit']})" if same else
             f"; called ready {r['date']} ({r['commit']}), but changed since")
 
@@ -846,12 +928,13 @@ def edition_of(a, d):
 
 def cmd_ready(a):
     """Record (or with --clear take back) the editor's "ready to sign"."""
-    d = fgb.find_book(a.book)
+    d = fgb.find_book(a.book, volumes_too=True)
+    if (d / fgb.VOLUME).exists() and not whole_books(d):
+        sys.exit(f"{slug(d)} is a print volume: ready is for books (and one-book volumes)")
+    not_part_of_whole(d)
     s = state(d, edition_of(a, d))
     key = s["unit"]
-    dirty = uncommitted(d)
-    if s["build"]:
-        dirty = own_changes(d, s["edition"], None, dirty)
+    dirty = unit_dirty(s)
     if not a.clear and dirty:
         sys.exit(f"{key}: uncommitted changes in its folder; commit them first, so "
                  "\"ready\" names the book as it stands")
@@ -1048,8 +1131,101 @@ def modern_table(d):
         ""]
 
 
+def source_files(bk):
+    """A book's source files: its TCP or ThML source, supplements and
+    witnesses kept in source/ (not git-ignored)."""
+    files = [bk.tcp] if bk.tcp else []
+    for pat in SOURCE_EXTRA:
+        files += sorted(bk.src.glob(pat))
+    return [f for f in files if not git("check-ignore", "-q", f, check=False).returncode == 0]
+
+
+def toml_table(name, entry):
+    """A [[name]] entry of a record, its string values in order."""
+    q = lambda v: json.dumps(v, ensure_ascii=False)
+    return [f"[[{name}]]"] + [f"{k} = {q(v)}" for k, v in entry.items()
+                              if isinstance(v, str)] + [""]
+
+
+def record_whole(d):
+    """A one-book volume's RELEASE.toml: a book's, its [[source]] and
+    [[witness]] entries its books' (from their records where they have them,
+    else as `record` writes a book's), paths from the volume's folder. An
+    earlier print-volume record's summaries are kept."""
+    bk = fgb.Book(d)
+    path = d / RECORD
+    modern = MODERN in editions(d)
+    old = tomllib.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    if old.get("source"):
+        if modern and "modern" not in old:
+            text = path.read_text(encoding="utf-8")
+            path.write_text(text.rstrip("\n") + "\n\n" + "\n".join(modern_table(d)),
+                            encoding="utf-8")
+            print(f"{path.relative_to(REPO)}: added a [modern] table for the Modern English "
+                  "edition, then commit it")
+            return
+        sys.exit(f"{path.relative_to(REPO)} exists; edit it by hand (a source's checksum "
+                 "should never change: the sources are kept untouched)")
+    q = lambda v: json.dumps(v, ensure_ascii=False)
+    lines = [
+        f"# Release record of {bk.title}: one book made of the editions of the books",
+        f"# in its {fgb.VOLUME} (one_book), released and signed off as one with",
+        f"# them: what it is made from. ./fgb release checks it; the editor signs a",
+        f"# version off with a signed tag, {slug(d)}/vN (./fgb release sign).",
+        "",
+        "# One or two sentences for the release catalog: the book, its sources.",
+        f"summary = {q(old.get('summary', ''))}",
+        ""]
+    witnesses = []
+    for m in bk.members():
+        mb = fgb.Book(m)
+        mrec_path = m / RECORD
+        mrec = tomllib.loads(mrec_path.read_text(encoding="utf-8")) if mrec_path.exists() else {}
+        known = {x.get("file"): x for x in mrec.get("source", []) if isinstance(x, dict)}
+        lines.append(f"# {mb.title} ({slug(m)})")
+        for f in source_files(mb):
+            rel = f.relative_to(m).as_posix()
+            x = dict(known.get(rel, {}))
+            tcp = re.match(r"([AN]\d{5})\.tcp\.xml$", f.name)
+            x.setdefault("description", "EEBO-TCP " + tcp.group(1) if tcp else "")
+            x.setdefault("url", f"https://github.com/textcreationpartnership/{tcp.group(1)}"
+                         if tcp else "")
+            if x.get("sha256") and x["sha256"] != sha256(f):
+                print(f"  warning: {slug(m)}/{rel}: its checksum differs from its "
+                      f"book's {RECORD}")
+            x = {"file": f"../{m.name}/{rel}" if m.parent == d.parent else
+                 os.path.relpath(f, d), "description": x["description"], "url": x["url"],
+                 "sha256": sha256(f)}
+            lines += toml_table("source", x)
+        witnesses += [w for w in mrec.get("witness", []) if isinstance(w, dict)]
+    if witnesses:
+        lines.append("# Copies its books were checked against:")
+        for w in witnesses:
+            lines += toml_table("witness", w)
+    else:
+        lines += ["# Copies the edition was checked against, kept or not (one per witness):",
+                  "# [[witness]]", '# description = ""', '# url = ""', ""]
+    if modern:
+        table = modern_table(d)
+        om = modern_record(old)
+        if om.get("summary"):
+            table = [f"summary = {q(om['summary'])}" if l == '# summary = ""' else l
+                     for l in table]
+        if om.get("accepted_print"):
+            table = [f"accepted_print = {q(om['accepted_print'])}"
+                     if l == "# accepted_print = []" else l for l in table]
+        lines += table
+    path.write_text("\n".join(lines), encoding="utf-8")
+    print(f"wrote {path.relative_to(REPO)}: {sum(l == '[[source]]' for l in lines)} "
+          f"source(s) from {len(bk.members())} books; check the descriptions and the "
+          "summary, then commit it")
+
+
 def cmd_record(a):
     d = fgb.find_book(a.book, volumes_too=True)
+    not_part_of_whole(d)
+    if whole_books(d):
+        return record_whole(d)
     if (d / fgb.VOLUME).exists():
         return record_volume(d)
     path = d / RECORD
@@ -1066,10 +1242,7 @@ def cmd_record(a):
         sys.exit(f"{path.relative_to(REPO)} exists; edit it by hand (a source's "
                  "checksum should never change: the sources are kept untouched)")
     bk = fgb.Book(d)
-    files = [bk.tcp] if bk.tcp else []
-    for pat in SOURCE_EXTRA:
-        files += sorted(bk.src.glob(pat))
-    files = [f for f in files if not git("check-ignore", "-q", f, check=False).returncode == 0]
+    files = source_files(bk)
     if not files:
         sys.exit(f"{slug(d)}: no source file found in source/")
     q = lambda v: json.dumps(v, ensure_ascii=False)
@@ -1178,7 +1351,7 @@ def build_at(tag, outdir, epub=False, then=None, edition=None):
                 packages.ensure(*m[len("@local/"):].split(":"))
             bk = fgb.Book(wt / book)
             files = fgb.build_pdf(bk, outdir, covers=True, root=wt, edition=edition)
-            if epub and not bk.volume:
+            if epub and (not bk.volume or bk.one_book):
                 files += fgb.build_epub(bk, outdir, root=wt, edition=edition)
             return files, (then(bk, files) if then else None)
         finally:
@@ -1230,11 +1403,12 @@ def print_differences(old, new, tmp):
 
 def cmd_sign(a):
     d = fgb.find_book(a.book, volumes_too=True)
+    not_part_of_whole(d)
     edition = edition_of(a, d)
     s = state(d, edition)
     if a.point and a.version:
         sys.exit("give a version or --point, not both")
-    if s["volume"] and (a.point or is_point(a.version or "")):
+    if s["volume"] and not s["one_book"] and (a.point or is_point(a.version or "")):
         sys.exit(f"{slug(d)} is a print volume: no point versions (it has no ebook)")
     # each edition counts its own versions (the Modern is a Lulu book of its own)
     n = next_point(d, edition) if a.point else a.version or str(last_version(d, edition) + 1)
@@ -1272,9 +1446,12 @@ def cmd_sign(a):
     # a print volume's tag says what it was made from, as its record does
     parts = ["Made from: " + "; ".join(
         f"{edition_title(fgb.Book(REPO / 'books' / m['book']), edition)} {m['version']} "
-        f"({m['tag']})" for m in s["made_from"]) + "."] if s["volume"] else []
+        f"({m['tag']})" for m in s["made_from"]) + "."] if s.get("made_from") is not None \
+        else []
+    if s["one_book"]:
+        parts = ["Made of: " + "; ".join(fgb.Book(m).title for m in whole_books(d)) + "."]
     based = modern_record(s["record"]).get("based_on") \
-        if edition == MODERN and not s["volume"] else ""
+        if edition == MODERN and not (s["volume"] and not s["one_book"]) else ""
     if based:
         parts.append(f"Based on: the Classic {based} ({slug(d)}/{based}).")
     msg = [f"{title}, v{n.lstrip('v')}"] + parts + lulu + ([a.note] if a.note else [])
@@ -1351,6 +1528,8 @@ def stable_commit(rid, done, catalog_md, catalog_json, branch=BRANCH, extra=(),
     first carried sign-off; another edition carried beside it has its own
     files as at its own tag (the shared files are the folder's)."""
     keep = {slug(s["dir"]) for s in list(done) + list(carried)}
+    # a one-book volume's books go with it
+    keep |= {slug(m) for s in list(done) + list(carried) for m in whole_books(s["dir"])}
     env = dict(os.environ, GIT_INDEX_FILE=str(Path(tempfile.mkdtemp()) / "index"))
     g = lambda *a, inp=None: subprocess.run(["git", "-C", str(REPO), *a], env=env,
                                             input=inp, capture_output=True,
@@ -1363,15 +1542,17 @@ def stable_commit(rid, done, catalog_md, catalog_json, branch=BRANCH, extra=(),
             drop.add("/".join(parts[:3]))
     for p in sorted(drop):
         g("rm", "-r", "--cached", "-q", p)
-    based = {s["slug"] for s in done}
-    for s in carried:
-        folder = f"books/{s['slug']}"
-        if s["slug"] in based:
-            overlay(g, s)
-            continue
-        based.add(s["slug"])
-        g("rm", "-r", "--cached", "-q", "--ignore-unmatch", folder)
-        g("read-tree", f"--prefix={folder}/", f"{s['tag']['tag']}:{folder}")
+    based = {s["slug"] for s in done} | {slug(m) for s in done for m in whole_books(s["dir"])}
+    for s0 in carried:
+        # a one-book volume's books as they were at its sign-off, as its own folder
+        for s in [s0] + [dict(s0, dir=m, slug=slug(m)) for m in whole_books(s0["dir"])]:
+            folder = f"books/{s['slug']}"
+            if s["slug"] in based:
+                overlay(g, s)
+                continue
+            based.add(s["slug"])
+            g("rm", "-r", "--cached", "-q", "--ignore-unmatch", folder)
+            g("read-tree", f"--prefix={folder}/", f"{s['tag']['tag']}:{folder}")
     files = [("CATALOG.md", catalog_md), ("catalog.json", catalog_json), *extra]
     modules = gitmodules_without(drop)
     if modules is not None:
@@ -1463,6 +1644,9 @@ def catalog(rid, entries, colophon, trial=False):
             md.append(f"- a point version: an improved ebook after Lulu revision "
                       f"{print_version(e['version'])[1:]}; the print PDFs are that "
                       f"revision's ({print_version(e['version'])}, built from its tag)")
+        if e.get("parts"):
+            md.append("- one book made of: " + ", ".join(
+                f"{x['title']} (`books/{x['book']}`)" for x in e["parts"]))
         if e.get("made_from"):
             md.append("- a print volume, made from: " + ", ".join(
                 f"{m['book']} {m['version']} (`{m['tag']}`)" for m in e["made_from"]))
@@ -1476,6 +1660,11 @@ def catalog(rid, entries, colophon, trial=False):
             link = f" <{w['url']}>" if w.get("url") else ""
             md.append(f"- witness: {w.get('description', '')}{link}")
         md.append("- files: " + ", ".join(f"`{f['name']}`" for f in e["files"]))
+        for x in e.get("parts", []):
+            if x.get("coverage") is not None:
+                md += ["", f"Fidelity to the source of {x['title']} (counted from the TEI's "
+                       "record of every decision; ./fgb coverage):", ""]
+                md += [f"- {line}" for line in coverage.summary(x["coverage"])]
         if e["coverage"] is None:
             continue
         md += ["", "Fidelity to the source (counted from the TEI's record of every "
@@ -1505,7 +1694,8 @@ def entry(s, bk, files, carried=False):
         "title": edition_title(bk, s.get("edition")), "author": bk.author,
         "version": t["version"], "lulu_revision": version_key(t["tag"])[0],
         "summary": part.get("summary") or rec.get("summary", ""),
-        **({"based_on": part.get("based_on", "")} if modern and not bk.volume else {}),
+        **({"based_on": part.get("based_on", "")}
+           if modern and (not bk.volume or bk.one_book) else {}),
         "signed_off": {"tag": t["tag"], "commit": t["commit"], "date": t["date"],
                        "signer": t["signer"], "note": t["note"],
                        "signature_verified": s["signed"]},
@@ -1514,7 +1704,11 @@ def entry(s, bk, files, carried=False):
         # the Modern is made from the Classic's text: the sources are the Classic's
         "sources": [] if modern else rec.get("source", []),
         "witnesses": [] if modern else rec.get("witness", []),
-        **({"made_from": made} if bk.volume else {}),
+        **({"made_from": made} if bk.volume and not bk.one_book else {}),
+        # a one-book volume: its books, each with its fidelity (the Classic's)
+        **({"parts": [{"book": slug(m), "title": fgb.Book(m).title,
+                       "coverage": None if modern else coverage.coverage(fgb.Book(m).tei)}
+                      for m in bk.members()]} if bk.one_book else {}),
         "coverage": None if bk.volume or modern else coverage.coverage(bk.tei),
         "files": files}
 
@@ -1601,9 +1795,7 @@ def reuse(s, key, store, root, trial, carried=False):
     sign-off's text and the tools, which the key holds)."""
     if not carried:
         res = {"record": gate_record(s, trial), "site": gate_site(s), "clean": []}
-        dirty = uncommitted(s["dir"])
-        if s.get("build"):
-            dirty = own_changes(s["dir"], s["edition"], None, dirty)
+        dirty = unit_dirty(s)
         if any(res.values()) or dirty:
             return None
     got = store.take(s, key, root)

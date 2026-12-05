@@ -4,6 +4,8 @@ Build an EPUB 3 straight from an (enriched) EEBO-TCP TEI file.
 
   python3 tei_epub.py EDITION.tei.xml OUT.epub --title T --author A \\
       [--front FRONT.html] [--cover COVER.jpg] [--css FILE ...] [--layer reg|orig]
+  python3 tei_epub.py A.tei.xml B.tei.xml ... OUT.epub --title T --author A \\
+      --part-title "Book A" --part-title "Book B" ... [--chapters A/chapters/modern ...]
 
 One XHTML file per division (front matter, dedication, each chapter), text
 rendered by tei_to_html.py. Notes are EPUB 3 footnotes (noteref + aside), so
@@ -18,16 +20,26 @@ footnotes become the same pop-up footnotes), a .html file is an XHTML
 fragment. The contents are built from the h2/h3 headings of every page: an
 h2 opens a top-level entry and the h3s after it nest under it.
 
+Several TEIs make one ebook of several books (a print volume that is one
+book, fgb.py's volume.toml one_book): their divisions in the order given, each
+book's under a part page of its own (--part-title, one per TEI: an h2, so the
+book's chapter titles, h3, nest under it in the contents), the notes numbered
+through the ebook, each book's pages named p<N>-<page> so no two clash. Each
+book is rendered with its own settings (its editorial.py) and, for .typ pages,
+its own folder as the Typst root (unless --typst-root).
+
 Options:
   --front FILE       XHTML fragment for the front matter (its own file)
   --before FILE      extra page before the TEI divisions; repeatable, in order
   --after FILE       extra page after them; repeatable, in order
+  --part-title T     several TEIs: the part title of each, in order (one per TEI)
   --chapters DIR     a second edition (the Modern English): each division's text
                      from DIR/<its layout file>.typ (chapters/modern), rendered
                      with Typst's HTML export, in place of the TEI's (headings
                      at the levels the TEI's pages give them; outline levels,
                      OUTLINE_MARKS, set-off blocks, epigraphs, signatures,
-                     speeches and stanzas in the Classic's markup: edition_blocks)
+                     speeches and stanzas in the Classic's markup: edition_blocks);
+                     several TEIs: one --chapters per TEI, in order
   --typst-root DIR   Typst --root for .typ pages (default: the folder above
                      the TEI's source/ folder, i.e. the book folder)
   --cover FILE       cover image; gets a cover page and cover-image property
@@ -431,10 +443,61 @@ def opf_doc(a, ident, modified, items, spine):
     return doc
 
 
+def book_pages(a, k, tei, page, landmarks, notes_used, typst_root, multi):
+    """One TEI's pages (the k-th of a.tei): its part page if --part-title,
+    then its divisions; the number of divisions."""
+    pre = f"p{k + 1}-" if multi else ""
+    chapters = a.chapters[k] if a.chapters else None
+    if a.part_title:
+        pid = f"{pre}part"
+        page(pid, pid + ".xhtml", a.part_title[k],
+             [f'<section id="{pid}" class="part">',
+              f"<h2>{html.escape(a.part_title[k], quote=False)}</h2>", "</section>"])
+        if k == 0:
+            landmarks.append(("bodymatter", pid + ".xhtml", "Start of Content"))
+    root = etree.parse(tei).getroot()
+    r = renderer(a, root)
+    r.note_no = notes_used[0]                    # notes are numbered through the book
+    ndiv = 0
+    modern = {}
+    if chapters:
+        cdir = Path(chapters)
+        modern = {file_ident(p.relative_to(cdir).as_posix()): p for p in cdir.rglob("*.typ")}
+    cfg = layout.settings(tei)
+    # OUTLINE_MARKS: the Modern English points marked as the Classic's are, counted through the book
+    counts = [0] * len(POINT_MARKS) if cfg.get("OUTLINE_MARKS") else None
+    for n, (div_id, head, lines) in enumerate(divisions(root, r, cfg, a.files)):
+        name = f"{pre}{div_id}.xhtml"
+        # a part page (its own title only) stays; a layout file's id may begin "part-" too
+        # (Religious Affections' part-1-01-the-text), so it is told by its section's class
+        part_page = bool(lines) and 'class="part"' in lines[0]
+        if part_page and a.part_title:
+            print(f"warning: {tei}: a part page of its own ({head}) beside the part titles: "
+                  "both are at the top level of the contents")
+        if chapters and not part_page:
+            if div_id not in modern:
+                raise SystemExit(f"{chapters}: no file for {div_id}")
+            frag, used = typst_page(modern[div_id], typst_root, notes_used[0] + 1, counts,
+                                    any(x.startswith('<p class="subtitle">') for x in lines))
+            notes_used[0] += used
+            # the layout's kicker over the title ("Part II · No Certain Sign I"), as the Classic's
+            kicker = next((x for x in lines if x.startswith('<p class="kicker">')), None)
+            if kicker:
+                frag = re.sub(r"(</h[1-6]>)", lambda m, k=kicker: m.group(1) + k, frag, count=1)
+            lines = [f'<section id="{div_id}">', frag, "</section>"]
+        page(pre + div_id, name, head, lines)
+        ndiv += 1
+        if n == 0 and k == 0 and not a.part_title:
+            landmarks.append(("bodymatter", name, "Start of Content"))
+    if not chapters:
+        notes_used[0] = r.note_no
+    return ndiv
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("tei")
+    ap.add_argument("tei", nargs="+", help="the TEI (several: one ebook of several books)")
     ap.add_argument("out")
     ap.add_argument("--title", required=True)
     ap.add_argument("--author", required=True)
@@ -442,7 +505,8 @@ def main():
     ap.add_argument("--before", action="append", default=[])
     ap.add_argument("--after", action="append", default=[])
     ap.add_argument("--typst-root")
-    ap.add_argument("--chapters")
+    ap.add_argument("--chapters", action="append", default=[])
+    ap.add_argument("--part-title", action="append", default=[])
     ap.add_argument("--toc-depth", type=int, default=3,
                     help="deepest heading in the contents: 3 (h3, the default) or "
                     "4 (also h4, e.g. a book's numbered sections)")
@@ -455,6 +519,11 @@ def main():
     ap.add_argument("--modified")
     add_text_args(ap)
     a = ap.parse_args()
+    multi = len(a.tei) > 1
+    if a.part_title and len(a.part_title) != len(a.tei):
+        ap.error(f"--part-title: one per TEI ({len(a.tei)} TEIs, {len(a.part_title)} titles)")
+    if len(a.chapters) not in (0, len(a.tei)):
+        ap.error(f"--chapters: one per TEI ({len(a.tei)} TEIs, {len(a.chapters)} given)")
 
     ident = a.identifier or f"urn:uuid:{uuid.uuid5(uuid.NAMESPACE_URL, a.title + '|' + a.author)}"
     css_names = []
@@ -475,7 +544,8 @@ def main():
         items.append((ident_, name, "application/xhtml+xml", None))
         spine.append(ident_)
 
-    typst_root = Path(a.typst_root) if a.typst_root else Path(a.tei).resolve().parent.parent
+    book_root = lambda tei: Path(a.typst_root) if a.typst_root else Path(tei).resolve().parent.parent
+    typst_root = book_root(a.tei[0])
     notes_used = [0]
 
     def extra_page(path, n, where):
@@ -515,39 +585,9 @@ def main():
     for n, f in enumerate(a.before):
         extra_page(f, n, "before")
 
-    root = etree.parse(a.tei).getroot()
-    r = renderer(a, root)
-    r.note_no = notes_used[0]                    # notes are numbered through the book
     ndiv = 0
-    modern = {}
-    if a.chapters:
-        cdir = Path(a.chapters)
-        modern = {file_ident(p.relative_to(cdir).as_posix()): p for p in cdir.rglob("*.typ")}
-    cfg = layout.settings(a.tei)
-    # OUTLINE_MARKS: the Modern English points marked as the Classic's are, counted through the book
-    counts = [0] * len(POINT_MARKS) if cfg.get("OUTLINE_MARKS") else None
-    for n, (div_id, head, lines) in enumerate(divisions(root, r, cfg, a.files)):
-        name = f"{div_id}.xhtml"
-        # a part page (its own title only) stays; a layout file's id may begin "part-" too
-        # (Religious Affections' part-1-01-the-text), so it is told by its section's class
-        part_page = bool(lines) and 'class="part"' in lines[0]
-        if a.chapters and not part_page:
-            if div_id not in modern:
-                raise SystemExit(f"{a.chapters}: no file for {div_id}")
-            frag, k = typst_page(modern[div_id], typst_root, notes_used[0] + 1, counts,
-                                 any(x.startswith('<p class="subtitle">') for x in lines))
-            notes_used[0] += k
-            # the layout's kicker over the title ("Part II · No Certain Sign I"), as the Classic's
-            kicker = next((x for x in lines if x.startswith('<p class="kicker">')), None)
-            if kicker:
-                frag = re.sub(r"(</h[1-6]>)", lambda m, k=kicker: m.group(1) + k, frag, count=1)
-            lines = [f'<section id="{div_id}">', frag, "</section>"]
-        page(div_id, name, head, lines)
-        ndiv += 1
-        if n == 0:
-            landmarks.append(("bodymatter", name, "Start of Content"))
-    if not a.chapters:
-        notes_used[0] = r.note_no
+    for k, tei in enumerate(a.tei):
+        ndiv += book_pages(a, k, tei, page, landmarks, notes_used, book_root(tei), multi)
 
     for n, f in enumerate(a.after):
         extra_page(f, n, "after")

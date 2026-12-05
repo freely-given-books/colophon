@@ -322,6 +322,28 @@ with the books' Modern tags as its made-from line, its files are named as a Mode
 under `print_volumes` with `unit` and `edition` "modern". No point versions, as the Classic's.
 A volume without a `-modern` print file is as before.
 
+A **one-book volume** (`one_book = true` in `volume.toml`, opt-in; A Surprising Work of God,
+the editor's decision of 2026-12-05) is one book everywhere, not a print volume of books with
+their own releases. `fgb.Book.volume_epub` gives it EPUB settings (its title and author,
+`<folder>.epub`, its own `ebook-front.html`, `cover.typ`, `ebook-override.css`; the Modern
+with a `-modern` print file: `<folder>-modern.epub`, `cover-modern.typ`,
+`ebook-front-modern.html`, the books' `chapters/modern`; `[epub]`/`[epub.modern]` in
+`volume.toml` override) with `"books"`: `build_one_epub` passes the books' TEIs to
+`tei_epub.py` (several TEIs: each book's divisions after a part page, `--part-title`, its
+pages named `p<N>-...`, notes numbered through, each with its own settings and Typst root),
+and `build_web` makes the reader and one comparison page (`tei_review.py` with several TEIs).
+In `release.py` it is a book (`s["one_book"]`): `whole_books(d)` are its books' folders,
+part of the unit (`unit_folders`): their changes hold it back (`unit_changed_since`), their
+uncommitted files fail clean (`unit_dirty`), `report` and `verify` run on their TEIs; its
+`RELEASE.toml` is a book's with the books' `[[source]]`/`[[witness]]` entries
+(`record_whole`, paths `../<book>/source/...`; gate_record checks every book's
+`source_files` are listed), a `summary` and a book's `[modern]` table; point versions as a
+book's; `site` needs its own year and description. Its books are not candidates (`status`
+leaves them out; `record`, `sign`, `ready` refuse them: `not_part_of_whole`), `stable` keeps
+their folders with it (as tagged when it is carried), the catalog lists them as `parts`
+(each with its fidelity), and `site.json` has the volume as a normal `books` entry, its books
+none.
+
 `./fgb coverage [BOOK]` (`coverage.py`) counts, from the TEI, how faithful an
 edition is to its source: printed words (in the divisions it keeps, not
 `SKIP_DIVISIONS`), the share left as printed, words changed in form
