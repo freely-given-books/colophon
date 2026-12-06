@@ -189,6 +189,8 @@ root (ssh-keygen's format), so anyone can check a tag the same way:
   git -c gpg.ssh.allowedSignersFile=allowed_signers tag -v <tag>
 """
 
+import ast
+import contextlib
 import datetime
 import hashlib
 import json
@@ -828,12 +830,15 @@ def gate_builds(bk, outdir, edition=None):
     return files, problems
 
 
-def run_gates(s, outdir, log=print, trial=False, epoch=None):
+def run_gates(s, outdir, log=print, trial=False, epoch=None, verify=True, build=True):
     """Every gate on one edition of a book; (built files, {gate: [problems]}).
     A print volume's: record, clean and print (it has no TEI or ebook of its
     own), each of its editions on its own print files. A Modern English edition's: record, clean, print and epub, on its
     own files and build (verify and report are the TEI's: the Classic's).
-    epoch: the time the builds stamp (the commit's, commit_time), or None."""
+    epoch: the time the builds stamp (the commit's, commit_time), or None.
+    verify=False skips verify.py (make: sign ran it on the same commit;
+    make --full-gates runs it again); build=False builds nothing (make: an
+    edition whose downloads are frozen), so no print or epub gate."""
     d = s["dir"]
     bk = fgb.Book(d)
     bk.epoch = epoch
@@ -848,6 +853,11 @@ def run_gates(s, outdir, log=print, trial=False, epoch=None):
     if dirty:
         res["clean"] = [f"uncommitted: {', '.join(dirty[:5])}" +
                         (f" and {len(dirty) - 5} more" if len(dirty) > 5 else "")]
+    if not build:
+        if verify and texts and not modern:
+            log("  verify.py ...")
+            res["verify"] = [who(t) + p for t in texts for p in gate_verify(t)]
+        return [], res
     if s.get("volume") and not s.get("one_book"):
         log("  building ...")
         problems = []
@@ -861,7 +871,7 @@ def run_gates(s, outdir, log=print, trial=False, epoch=None):
         res["_accepted"] = [p for p in problems if p in accepted and " footnote " in p]
         res["print"] = [p for p in problems if p not in res["_accepted"]]
         return files, res
-    if not modern:
+    if verify and not modern:
         log("  verify.py ...")
         res["verify"] = [who(t) + p for t in texts for p in gate_verify(t)]
     log("  building ...")
@@ -1343,14 +1353,12 @@ def next_point(d, edition=CLASSIC):
     return f"{n[0]}.{(n[1] if len(n) > 1 else 0) + 1}"
 
 
-def build_at(tag, outdir, epub=False, then=None, edition=None):
-    """Build the book as it was at a sign-off (a checkout of the tag, with
-    this colophon; the templates it imports from the cache): its print PDFs
-    and covers, and with epub its EPUB(s); of one edition, or (None) all.
-    then(bk, files) runs before the checkout goes (the web pages, the catalog
-    entry); its result is returned with the files."""
+@contextlib.contextmanager
+def tag_tree(tag):
+    """The book as it was at a sign-off: a checkout of the tag in a temporary
+    worktree (the templates it imports from the cache), as an fgb.Book with
+    the tag's time as its epoch; (bk, the worktree's root)."""
     book = Path("books") / tag_book(tag)
-    outdir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="fgb-signed-") as tmp:
         wt = Path(tmp) / "repo"
         git("worktree", "add", "-q", "--detach", str(wt), tag)
@@ -1361,12 +1369,29 @@ def build_at(tag, outdir, epub=False, then=None, edition=None):
                 packages.ensure(*m[len("@local/"):].split(":"))
             bk = fgb.Book(wt / book)
             bk.epoch = commit_time(tag)
-            files = fgb.build_pdf(bk, outdir, covers=True, root=wt, edition=edition)
-            if epub and (not bk.volume or bk.one_book):
-                files += fgb.build_epub(bk, outdir, root=wt, edition=edition)
-            return files, (then(bk, files) if then else None)
+            yield bk, wt
         finally:
             git("worktree", "remove", "--force", str(wt), check=False)
+
+
+def build_tagged(bk, wt, outdir, epub=False, edition=None):
+    """A tag_tree's print PDFs and covers, and with epub its EPUB(s)."""
+    outdir.mkdir(parents=True, exist_ok=True)
+    files = fgb.build_pdf(bk, outdir, covers=True, root=wt, edition=edition)
+    if epub and (not bk.volume or bk.one_book):
+        files += fgb.build_epub(bk, outdir, root=wt, edition=edition)
+    return files
+
+
+def build_at(tag, outdir, epub=False, then=None, edition=None):
+    """Build the book as it was at a sign-off (a checkout of the tag, with
+    this colophon; the templates it imports from the cache): its print PDFs
+    and covers, and with epub its EPUB(s); of one edition, or (None) all.
+    then(bk, files) runs before the checkout goes (the web pages, the catalog
+    entry); its result is returned with the files."""
+    with tag_tree(tag) as (bk, wt):
+        files = build_tagged(bk, wt, outdir, epub, edition)
+        return files, (then(bk, files) if then else None)
 
 
 def keeps_epub_build(f):
@@ -1456,6 +1481,15 @@ def cmd_sign(a):
                     f"Print: changed since {last.rsplit('/', 1)[-1]} "
                     f"({'; '.join(diff)}); not a Lulu revision."]
             print(f"  {lulu[0]}")
+        # the build the gates passed, frozen once the tag is cut (a point
+        # version's EPUBs and front covers: its print is its vN's)
+        pending = REPO / "dist" / "release" / ".built" / "pending" / tag.replace("/", "--")
+        if pending.exists():
+            shutil.rmtree(pending)
+        pending.mkdir(parents=True)
+        for f in files:
+            if not point or keeps_epub_build(f):
+                shutil.copy2(f, pending / f.name)
     title = edition_title(fgb.Book(d), edition)
     # a print volume's tag says what it was made from, as its record does
     parts = ["Made from: " + "; ".join(
@@ -1470,12 +1504,34 @@ def cmd_sign(a):
         parts.append(f"Based on: the Classic {based} ({slug(d)}/{based}).")
     msg = [f"{title}, v{n.lstrip('v')}"] + parts + lulu + ([a.note] if a.note else [])
     args = ["tag", "-s", tag] + [x for m in msg for x in ("-m", m)]
-    r = subprocess.run(["git", "-C", str(REPO), *args])   # may ask for the key
-    if r.returncode:
-        sys.exit("git tag failed; nothing was signed off")
-    ok, what = signature(tag)
-    print(f"signed off: {tag} ({what})")
+    try:
+        r = subprocess.run(["git", "-C", str(REPO), *args])   # may ask for the key
+        if r.returncode:
+            sys.exit("git tag failed; nothing was signed off")
+        ok, what = signature(tag)
+        print(f"signed off: {tag} ({what})")
+        freeze_signed(s, tag, f"v{n.lstrip('v')}", pending)
+    finally:
+        shutil.rmtree(pending, ignore_errors=True)
     print(f"publish the sign-off: git push origin {tag}")
+
+
+def freeze_signed(s, tag, version, pending):
+    """Freeze a sign-off's build (in pending) in the release store: make takes
+    its downloads from there and never builds them again. Only with a released
+    colophon, as make keeps them."""
+    colophon = colophon_release()
+    if not colophon:
+        print(f"note: colophon is not at a release: {tag}'s build is not frozen "
+              "(make will build it)")
+        return
+    store = Store(REPO / "dist" / "release")
+    name = namer(s["dir"], version)
+    files = sorted(pending.iterdir())
+    store.freeze(s["unit"], tag, out("rev-list", "-n", "1", tag),
+                 [(f, name(f)) for f in files],
+                 {"colophon": colophon, "typst": typst_version()})
+    print(f"frozen: {len(files)} download(s) of {tag} in dist/release/.built/")
 
 
 def template_version(bk, edition=None):
@@ -1688,9 +1744,10 @@ def catalog(rid, entries, colophon, trial=False):
     return "\n".join(md) + "\n", json.dumps(data, indent=2, ensure_ascii=False) + "\n"
 
 
-def entry(s, bk, files, carried=False):
+def entry(s, bk, files, carried=False, built_with=None):
     """One edition's entry in the catalog: a book's Classic, or its Modern
-    English (the same "book", its own "unit", version, sign-off and files)."""
+    English (the same "book", its own "unit", version, sign-off and files).
+    built_with: the tools its frozen downloads were built with."""
     rec = s["record"] or {}
     if carried:
         # its record as signed off
@@ -1724,26 +1781,104 @@ def entry(s, bk, files, carried=False):
                        "coverage": None if modern else coverage.coverage(fgb.Book(m).tei)}
                       for m in bk.members()]} if bk.one_book else {}),
         "coverage": None if bk.volume or modern else coverage.coverage(bk.tei),
+        **({"built_with": built_with} if built_with else {}),
         "files": files}
 
 
-# -- an unchanged book's files from an earlier make ---------------------------
+# -- frozen downloads, and the web pages that follow the tools ----------------
 #
-# make keeps every edition's built files in a store beside the releases
-# (<out>/.built/: each file once, under its sha256, hard-linked from the
-# release folders where it can be, and index.json). An edition whose sign-off
-# (tag and commit), colophon release and Typst are those of its last build is
-# not built again: its files come from the store, so a release after one typo
-# fix builds that one book. A missing or damaged stored file, a colophon that
-# is not a release, or --rebuild builds it as before.
+# A signed vN's downloads (print PDFs, covers, EPUBs, front images) are built
+# once and never again (the plan of 2026-12-06: "frozen downloads"): `sign`
+# freezes the build its gates made as soon as its tag is cut, and `make` takes
+# them from the store beside the releases (<out>/.built/: each file once, under
+# its sha256, hard-linked from the release folders where it can be, and
+# index.json), or builds and freezes them when the store lacks them. Their key
+# is the sign-off alone (tag and commit), so a colophon release rebuilds none
+# of them. The reader, comparison and parallel pages follow the tools: they are
+# kept per edition under the sign-off and a fingerprint of the tools that make
+# them (web_key), and built again over the frozen files when that changes.
+#
+# index.json:
+#   frozen["<unit>@<tag>"] = {commit, files: [{name, built_as, sha256, bytes}],
+#                             built_with: {colophon, typst}}
+#   web["<unit>"] = {key, files: [{name, sha256, bytes}], entry}
+# `name` is the file's release name, `built_as` the name the build gave it (the
+# web pages find the EPUB and PDF by those: fgb.build_web). A point version's
+# record holds its EPUBs and front covers; its print is its vN's record.
 
-def build_key(s, colophon):
-    """What an edition's files are made from: its sign-off, the tools."""
-    t = s["tag"]
+WEB_TOOLS = ("epub_reader.py", "tei_review.py", "parallel.py")
+
+
+def typst_version():
     typst = shutil.which("typst")
-    tv = subprocess.run([typst, "--version"], capture_output=True,
-                        text=True).stdout.strip() if typst else "no typst"
-    return f"{t['tag']} {t['commit']} | colophon {colophon} | {tv}"
+    return subprocess.run([typst, "--version"], capture_output=True,
+                          text=True).stdout.strip() if typst else "no typst"
+
+
+def download_key(s):
+    """What an edition's downloads are made from: its sign-off only."""
+    t = s["tag"]
+    return f"{t['tag']} {t['commit']}"
+
+
+def local_imports(files, here=None):
+    """The colophon files `files` (names in colophon) import, found with ast,
+    and those they import in turn, with the files themselves: sorted paths."""
+    here = Path(here or fgb.HERE)
+    seen, todo = set(), [here / f for f in files]
+
+    def module(base, name):
+        p = base.joinpath(*name.split("."))
+        return [c for c in (p.with_suffix(".py"), p / "__init__.py") if c.is_file()]
+
+    while todo:
+        p = todo.pop()
+        if p in seen or not p.is_file():
+            continue
+        seen.add(p)
+        for n in ast.walk(ast.parse(p.read_text(encoding="utf-8"))):
+            if isinstance(n, ast.Import):
+                for a in n.names:
+                    todo += module(here, a.name)
+            elif isinstance(n, ast.ImportFrom):
+                base = here
+                if n.level:
+                    base = p.parent
+                    for _ in range(n.level - 1):
+                        base = base.parent
+                mods = [n.module] if n.module else [""]
+                for m in mods:
+                    if m:
+                        todo += module(base, m)
+                    # from pkg import mod
+                    for a in n.names:
+                        todo += module(base, f"{m}.{a.name}" if m else a.name)
+            elif (isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+                  and n.func.id == "__import__" and n.args
+                  and isinstance(n.args[0], ast.Constant) and isinstance(n.args[0].value, str)):
+                todo += module(here, n.args[0].value)
+    return sorted(seen)
+
+
+_FINGERPRINT = {}
+
+
+def web_fingerprint(here=None):
+    """sha256 over the tools that make the web pages (WEB_TOOLS and every
+    colophon module they import), their paths and bytes."""
+    here = Path(here or fgb.HERE)
+    if here not in _FINGERPRINT:
+        h = hashlib.sha256()
+        for p in local_imports(WEB_TOOLS, here):
+            h.update(p.relative_to(here).as_posix().encode() + b"\0")
+            h.update(p.read_bytes() + b"\0")
+        _FINGERPRINT[here] = h.hexdigest()
+    return _FINGERPRINT[here]
+
+
+def web_key(s, fingerprint=None):
+    """What an edition's web pages are made from: its sign-off and the tools."""
+    return f"{download_key(s)} | web {fingerprint or web_fingerprint()}"
 
 
 def place(src, dest):
@@ -1756,73 +1891,265 @@ def place(src, dest):
         shutil.copy2(src, dest)
 
 
-class Store:
-    def __init__(self, out, use=True):
-        self.dir = out / ".built"
-        self.use = use
-        p = self.dir / "index.json"
-        self.index = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+def built_name(folder, version, name):
+    """The name a build gave a file, from its release name (asset_name's
+    inverse; for an index from before built_as was kept)."""
+    for v in dict.fromkeys([version, print_version(version)]):
+        pre = f"{folder}-{v}"
+        rest = name[len(pre):]
+        if name.startswith(pre) and rest[:1] in (".", "-"):
+            # cover.pdf -> the-book-v3-cover.pdf; the-book-modern.epub -> the-book-v3-modern.epub
+            return rest[1:] if rest.startswith("-cover") else folder + rest
+    return name
 
-    def take(self, s, key, root):
-        """The edition's files linked into root from its last build with
-        this key: (files, its entry then); None to build it."""
+
+class Store:
+    def __init__(self, out, use=True, write=True):
+        """use=False takes nothing from the store (--rebuild); write=False
+        keeps nothing in it (a colophon that is not a release)."""
+        self.dir = out / ".built"
+        self.use, self.write = use, write
+        p = self.dir / "index.json"
+        raw = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+        if "frozen" in raw or "web" in raw:
+            self.index = {"frozen": raw.get("frozen", {}), "web": raw.get("web", {})}
+        else:
+            self.index = {"frozen": {}, "web": {}}
+            self.migrate(raw)
+
+    @property
+    def frozen(self):
+        return self.index["frozen"]
+
+    @property
+    def web(self):
+        return self.index["web"]
+
+    def migrate(self, old):
+        """An index from before frozen downloads (0.64.0-0.70.0: each unit's
+        last build, keyed "tag commit | colophon X | typst"): its PDFs, EPUBs
+        and images become the frozen files of that sign-off (a point version's
+        print those of its vN); its HTML is built again."""
+        for u, got in old.items():
+            m = re.match(r"(\S+) (\S+) \| colophon (.*?) \| (.*)$", str(got.get("key", ""))) \
+                if isinstance(got, dict) else None
+            e = (got or {}).get("entry") or {} if m else {}
+            if not m or not e.get("folder"):
+                continue
+            tag, commit, colophon, typst = m.groups()
+            version = e.get("version") or tag.rsplit("/", 1)[-1]
+            point = is_point(version)
+            recs = [dict(f, built_as=built_name(e["folder"], version, f["name"]))
+                    for f in got["files"] if not f["name"].endswith(".html")]
+            with_ = {"colophon": colophon, "typst": typst}
+            own = [f for f in recs if not point or keeps_epub_build(Path(f["name"]))]
+            self.frozen.setdefault(f"{u}@{tag}", {"commit": commit, "files": own,
+                                                 "built_with": with_, "migrated": True})
+            if point:
+                ptag = f"{u}/{print_version(version)}"
+                try:
+                    pcommit = out("rev-list", "-n", "1", ptag)
+                except (subprocess.CalledProcessError, OSError):
+                    continue
+                self.frozen.setdefault(f"{u}@{ptag}", {
+                    "commit": pcommit, "built_with": with_, "migrated": True,
+                    "files": [f for f in recs if f not in own]})
+
+    def intact(self, f):
+        p = self.dir / f["sha256"]
+        return p.is_file() and p.stat().st_size == f["bytes"] and sha256(p) == f["sha256"]
+
+    def downloads(self, unit, tag, commit):
+        """The frozen record of a sign-off, its files intact; None to build."""
         if not self.use:
             return None
-        got = self.index.get(s["unit"])
-        if not got or got["key"] != key:
+        r = self.frozen.get(f"{unit}@{tag}")
+        if not r or r["commit"] != commit or not r["files"]:
             return None
-        for f in got["files"]:
-            p = self.dir / f["sha256"]
-            if not p.is_file() or p.stat().st_size != f["bytes"] or sha256(p) != f["sha256"]:
-                print(f"  {f['name']}: not in the store as built: building again")
+        for f in r["files"]:
+            if not self.intact(f):
+                print(f"  {f['name']}: not in the store as frozen: building again")
                 return None
-        for f in got["files"]:
-            place(self.dir / f["sha256"], root / f["name"])
-        return [dict(f) for f in got["files"]], got["entry"]
+        return r
 
-    def keep(self, s, key, root, files, e):
-        """Remember an edition's files (in root) and its entry for later makes."""
+    def freeze(self, unit, tag, commit, files, built_with):
+        """Keep a sign-off's downloads, [(path, release name)], for good: a
+        record already there, its files intact, is never replaced. The record,
+        or None when the store is not written."""
+        if not self.write:
+            return None
+        key = f"{unit}@{tag}"
+        old = self.frozen.get(key)
+        if old and old["commit"] == commit and old["files"] and all(map(self.intact, old["files"])):
+            new = {(n, sha256(p)) for p, n in files}
+            if new != {(f["name"], f["sha256"]) for f in old["files"]}:
+                print(f"  warning: {tag} built other bytes than those frozen at its "
+                      "sign-off; the frozen ones are kept")
+            return old
         self.dir.mkdir(parents=True, exist_ok=True)
-        for f in files:
-            p = self.dir / f["sha256"]
-            if not p.exists():
-                place(root / f["name"], p)
-        self.index[s["unit"]] = {"key": key, "files": files,
-                                 "entry": json.loads(json.dumps(e))}
+        recs = []
+        for p, name in files:
+            h = sha256(p)
+            if not (self.dir / h).exists():
+                place(p, self.dir / h)
+            recs.append({"name": name, "built_as": p.name, "sha256": h,
+                         "bytes": p.stat().st_size})
+        self.frozen[key] = {"commit": commit, "files": recs, "built_with": built_with}
+        self.save()
+        return self.frozen[key]
+
+    def stage(self, recs, where):
+        """Frozen files linked into where under the names they were built as."""
+        where.mkdir(parents=True, exist_ok=True)
+        paths = []
+        for f in recs:
+            place(self.dir / f["sha256"], where / f["built_as"])
+            paths.append(where / f["built_as"])
+        return paths
+
+    def pages(self, unit, key):
+        """An edition's stored web pages with this key, intact; or None."""
+        r = self.web.get(unit) if self.use else None
+        if not r or r["key"] != key or not all(map(self.intact, r["files"])):
+            return None
+        return r
+
+    def keep_pages(self, unit, key, files, entry=None):
+        """Keep an edition's web pages, [(path, release name)], and its entry."""
+        if not self.write:
+            return
+        self.dir.mkdir(parents=True, exist_ok=True)
+        recs = []
+        for p, name in files:
+            h = sha256(p)
+            if not (self.dir / h).exists():
+                place(p, self.dir / h)
+            recs.append({"name": name, "sha256": h, "bytes": p.stat().st_size})
+        self.web[unit] = {"key": key, "files": recs,
+                          "entry": json.loads(json.dumps(entry)) if entry else None}
         self.save()
 
     def save(self):
-        if not self.dir.exists():
+        if not self.write or not self.dir.exists():
             return
         (self.dir / "index.json").write_text(
             json.dumps(self.index, indent=1, sort_keys=True) + "\n", encoding="utf-8")
-        # each edition's last build only
-        live = {f["sha256"] for u in self.index.values() for f in u["files"]}
+        # every frozen file, and each edition's newest web pages
+        live = {f["sha256"] for r in self.frozen.values() for f in r["files"]}
+        live |= {f["sha256"] for r in self.web.values() for f in r["files"]}
         for p in self.dir.iterdir():
-            if p.name != "index.json" and p.name not in live:
+            if p.is_file() and p.name != "index.json" and p.name not in live:
                 p.unlink()
 
 
-def reuse(s, key, store, root, trial, carried=False):
-    """The edition's entry made from its stored files, or None to build it.
-    A done edition still passes its record and clean gates (the rest are its
-    sign-off's text and the tools, which the key holds)."""
-    if not carried:
-        res = {"record": gate_record(s, trial), "site": gate_site(s), "clean": []}
-        dirty = unit_dirty(s)
-        if any(res.values()) or dirty:
-            return None
-    got = store.take(s, key, root)
-    if not got:
-        return None
-    files, old = got
-    if carried:
-        e = dict(old, files=files, carried=True)
-        e["signed_off"] = dict(old["signed_off"], signature_verified=s["signed"])
+def namer(d, version):
+    """A file's release name: EPUBs and pages carry the version, the print
+    (and covers) its print revision (vN.M -> vN)."""
+    printed = print_version(version)
+    return lambda f: asset_name(d, version if Path(f).suffix in (".epub", ".html")
+                                else printed, Path(f))
+
+
+def point_print(store, s, tmp, name, built_with):
+    """A point version's print: its vN's frozen files, else built at the vN
+    tag (and frozen). Not its front covers: those come with its EPUBs.
+    (files, built_with)"""
+    ptag = f"{s['unit']}/{print_version(s['tag']['version'])}"
+    pcommit = out("rev-list", "-n", "1", ptag)
+    r = store.downloads(s["unit"], ptag, pcommit)
+    if r:
+        files = store.stage(r["files"], tmp / "print")
     else:
-        e = entry(s, fgb.Book(s["dir"]), files)
-    print(f"  unchanged since its last build ({s['tag']['tag']}, same tools): "
-          f"{len(files)} file(s) from {store.dir.name}/")
+        print(f"  the print at {ptag.rsplit('/', 1)[-1]} ...")
+        files = print_at(ptag, tmp / "print", s["build"])
+        r = store.freeze(s["unit"], ptag, pcommit, [(f, name(f)) for f in files], built_with)
+    return [f for f in files if not keeps_epub_build(f)], (r or {}).get("built_with", built_with)
+
+
+def make_edition(s, a, store, root, built_with, carried=False):
+    """One edition into the release folder root: its downloads frozen (or
+    built, gated and frozen), its web pages kept (or built over them); its
+    catalog entry, or None when a gate failed. A done edition passes its record,
+    site, clean and report gates first (and verify with --full-gates); a carried
+    one is as at its tag, built in a checkout of it when anything is built."""
+    d, t = s["dir"], s["tag"]
+    version = t["version"]
+    name = namer(d, version)
+    point = is_point(version)
+    epoch = commit_time(t["commit"])
+    got = store.downloads(s["unit"], t["tag"], t["commit"])
+    wkey = web_key(s)
+    pages = store.pages(s["unit"], wkey)
+    with tempfile.TemporaryDirectory(prefix="fgb-release-") as tmp:
+        tmp = Path(tmp)
+        (tmp / "built").mkdir()
+        (tmp / "web").mkdir()
+        if not carried:
+            built, res = run_gates(s, tmp / "built", trial=a.trial, epoch=epoch,
+                                   verify=getattr(a, "full_gates", False), build=not got)
+            show_gates(res)
+            if any(v for k, v in res.items() if not k.startswith("_")):
+                return None
+            tree = contextlib.nullcontext((fgb.Book(d), REPO))
+        elif got and pages and pages.get("entry"):
+            tree = contextlib.nullcontext((None, None))
+        else:
+            tree = tag_tree(t["tag"])
+        with tree as (bk, wt):
+            if bk is not None and not carried:
+                bk.epoch = epoch
+            if got:
+                files = store.stage(got["files"], tmp / "dl")
+                print(f"  downloads frozen at {t['tag']}: {len(files)} file(s) from "
+                      f"{store.dir.name}/")
+                with_ = got["built_with"]
+            else:
+                if carried:
+                    print("  building from its tag ...")
+                    built = build_tagged(bk, wt, tmp / "built", epub=True, edition=s["build"])
+                if point:
+                    built = [f for f in built if keeps_epub_build(f)]
+                r = store.freeze(s["unit"], t["tag"], t["commit"],
+                                 [(f, name(f)) for f in built], built_with)
+                files, with_ = built, (r or {}).get("built_with", built_with)
+            if point:
+                pfiles, pwith = point_print(store, s, tmp, name, built_with)
+                files = files + pfiles
+                with_ = dict(with_, print=pwith)
+            records = []
+            for f in files:
+                dest = root / name(f)
+                if dest.exists():
+                    print(f"  warning: {dest.name} twice in {s['name']}: the second kept")
+                place(f, dest)
+                records.append({"name": dest.name, "bytes": dest.stat().st_size,
+                                "sha256": sha256(dest)})
+            if pages:
+                for f in pages["files"]:
+                    place(store.dir / f["sha256"], root / f["name"])
+                records += [{k: f[k] for k in ("name", "bytes", "sha256")}
+                            for f in pages["files"]]
+                print(f"  web pages as built by the same tools: {len(pages['files'])} file(s)")
+            else:
+                # the reader and the comparison page, linking to the downloads by
+                # the names they have in the release
+                html = fgb.build_web(bk, tmp / "web", files, link=name)
+                for f in html:
+                    place(f, root / name(f))
+                    records.append({"name": name(f), "bytes": f.stat().st_size,
+                                    "sha256": sha256(f)})
+            if carried and pages and pages.get("entry"):
+                old = pages["entry"]
+                e = dict(old, files=records, carried=True, built_with=with_)
+                e["signed_off"] = dict(old["signed_off"], signature_verified=s["signed"])
+            else:
+                e = entry(s, bk, records, carried=carried, built_with=with_)
+            if not pages:
+                store.keep_pages(s["unit"], wkey, [(f, name(f)) for f in html],
+                                 {k: v for k, v in e.items() if k != "files"})
+            elif not pages.get("entry"):
+                store.web[s["unit"]]["entry"] = {k: v for k, v in e.items() if k != "files"}
+                store.save()
     return e
 
 
@@ -1860,84 +2187,30 @@ def cmd_make(a):
         shutil.rmtree(root)
     root.mkdir(parents=True)
     entries, failed = [], []
-    # unchanged editions come from the store (above); a colophon that is not
-    # a release is not a fixed tool, so a trial on one builds everything
-    store = Store(root.parent, use=not getattr(a, "rebuild", False) and bool(colophon_release()))
-    keys = {s["unit"]: build_key(s, colophon) for s in done + carried}
-    for s in done:
-        d = s["dir"]
-        print(f"\n== {s['name']} {s['tag']['version']}")
-        e = reuse(s, keys[s["unit"]], store, root, a.trial)
-        if e:
-            entries.append(e)
+    # downloads frozen at their sign-off, web pages built by the same tools,
+    # come from the store (above); --rebuild takes nothing from it, and a
+    # colophon that is not a release (a trial) keeps nothing in it
+    store = Store(root.parent, use=not getattr(a, "rebuild", False),
+                  write=bool(colophon_release()))
+    built_with = {"colophon": colophon, "typst": typst_version()}
+    for s in done + carried:
+        how = " (carried, from its tag)" if s in carried else ""
+        print(f"\n== {s['name']} {s['tag']['version']}{how}")
+        try:
+            e = make_edition(s, a, store, root, built_with, carried=s in carried)
+        except SystemExit as err:
+            print(f"  failed to build: {err}")
+            e = None
+        if e is None:
+            failed.append(s["name"])
             continue
-        with tempfile.TemporaryDirectory(prefix="fgb-release-") as tmp:
-            epoch = commit_time(s["tag"]["commit"])
-            built, res = run_gates(s, Path(tmp), trial=a.trial, epoch=epoch)
-            show_gates(res)
-            if any(v for k, v in res.items() if not k.startswith("_")):
-                failed.append(s["name"])
-                continue
-            # a point version's print is revision N's: the PDFs and covers
-            # built at the vN tag, named vN; its EPUBs carry vN.M
-            version = s["tag"]["version"]
-            printed = version
-            if is_point(version):
-                printed = print_version(version)
-                print(f"  the print at {printed} ...")
-                print_files = print_at(f"{s['unit']}/{printed}", Path(tmp) / "print",
-                                       s["build"])
-                built = [f for f in built if keeps_epub_build(f)] + print_files
-            name = lambda f: asset_name(d, version if Path(f).suffix in (".epub", ".html")
-                                        else printed, Path(f))
-            # the reader and the comparison page, linking to the downloads by
-            # the names they have in the release
-            bk = fgb.Book(d)
-            bk.epoch = epoch
-            built += fgb.build_web(bk, Path(tmp), built, link=name)
-            files = []
-            for f in built:
-                dest = root / name(f)
-                shutil.copy2(f, dest)
-                files.append({"name": dest.name, "bytes": dest.stat().st_size,
-                              "sha256": sha256(dest)})
-        e = entry(s, fgb.Book(d), files)
-        store.keep(s, keys[s["unit"]], root, files, e)
         entries.append(e)
-    for s in carried:
-        print(f"\n== {s['name']} {s['tag']['version']} (carried, from its tag)")
-        e = reuse(s, keys[s["unit"]], store, root, a.trial, carried=True)
-        if e:
-            entries.append(e)
-            continue
-        version = printed = s["tag"]["version"]
-        if is_point(version):
-            printed = print_version(version)
-        name = lambda f, d=s["dir"], v=version, pv=printed: asset_name(
-            d, v if Path(f).suffix in (".epub", ".html") else pv, Path(f))
-        with tempfile.TemporaryDirectory(prefix="fgb-release-") as tmp:
-            def finish(bk, built, s=s, tmp=tmp, name=name, version=version,
-                       printed=printed):
-                if is_point(version):
-                    built = [f for f in built if keeps_epub_build(f)] + \
-                        print_at(f"{s['unit']}/{printed}", Path(tmp) / "print", s["build"])
-                built += fgb.build_web(bk, Path(tmp), built, link=name)
-                files = []
-                for f in built:
-                    dest = root / name(f)
-                    shutil.copy2(f, dest)
-                    files.append({"name": dest.name, "bytes": dest.stat().st_size,
-                                  "sha256": sha256(dest)})
-                return entry(s, bk, files, carried=True)
-            try:
-                _, e = build_at(s["tag"]["tag"], Path(tmp) / "book", epub=True,
-                                then=finish, edition=s["build"])
-            except SystemExit as err:
-                print(f"  failed to build from its tag: {err}")
-                failed.append(s["name"])
-                continue
-        store.keep(s, keys[s["unit"]], root, e["files"], e)
-        entries.append(e)
+    # a name two editions both give a file (stage B: the immutability guard)
+    seen = {}
+    for e in entries:
+        for f in e["files"]:
+            if seen.setdefault(f["name"], f["sha256"]) != f["sha256"]:
+                print(f"warning: {f['name']} is in two editions with other bytes")
     if failed:
         sys.exit(f"\nno release: {', '.join(failed)} failed a gate (above). A signed-off "
                  "book that no longer passes needs fixing and a new sign-off.")
