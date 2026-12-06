@@ -31,6 +31,7 @@ the id from the book's Lulu link (".../product-dy7vjp4.html").
 """
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -209,7 +210,16 @@ def own_covers(b, d, lulu_dir, links):
     return added
 
 
-GITHUB = "freely-given-books/books"
+# Where a release's files are downloaded from: the files Worker (books
+# cloudflare/files/), which serves R2, where ./release sends them, at
+# /r/<tag>/<name> (it resolves the name through that release's SHA256SUMS);
+# the GitHub release keeps only its record (catalog.json, CATALOG.md,
+# site.json, SHA256SUMS). FILES_URL in the environment overrides it.
+FILES_URL = "https://commonweal-files.commonweal-cf.workers.dev"
+
+
+def files_url():
+    return (os.environ.get("FILES_URL") or FILES_URL).rstrip("/")
 
 
 def kind(name):
@@ -233,7 +243,10 @@ def kind(name):
 
 def site_manifest(rel):
     """site.json for a release folder: what books.freely.giving needs to pull
-    the release straight from GitHub (its sync-freely-given script). Per book
+    the release (its sync-freely-given script). Each file is at download + its
+    name, download being the files Worker's /r/<tag>/ (files_url()), which
+    finds the file by the release's SHA256SUMS. The record (site.json,
+    SHA256SUMS) stays on the GitHub release. Per book
     one edition per site page (one per volume for a book in volumes), each
     with the site's slug, its Lulu link, its page count and its files by kind,
     and per book the year first published, a reader's description and tags
@@ -311,7 +324,7 @@ def site_manifest(rel):
                       "tags": p.get("tags", ["modernized" if modern else "classic"]),
                       "note": p.get("note", ""), "editions": editions})
     data = {"schema": 1, "release": cat["release"],
-            "download": f"https://github.com/{GITHUB}/releases/download/{cat['release']}/",
+            "download": f"{files_url()}/r/{cat['release']}/",
             "books": books, "print_volumes": print_volumes}
     (rel / "site.json").write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n",
                                    encoding="utf-8")
