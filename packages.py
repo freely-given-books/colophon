@@ -20,6 +20,7 @@ import re
 import shutil
 import subprocess
 import tarfile
+import threading
 import io
 from pathlib import Path
 
@@ -68,8 +69,16 @@ def working_copy_declares(name, ver):
             re.search(rf'^version\s*=\s*"{re.escape(ver)}"', t, re.M) is not None)
 
 
+_ENSURE = threading.Lock()      # a release builds several books at a time
+
+
 def ensure(name, ver):
     """Put NAME/VERSION in the cache; return where it came from."""
+    with _ENSURE:
+        return _ensure(name, ver)
+
+
+def _ensure(name, ver):
     if not (SUBMODULE / ".git").exists():
         raise PackageError("the Typst templates are not checked out: run "
                            "git submodule update --init typst/fgbooks-typst")

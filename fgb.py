@@ -1137,6 +1137,8 @@ def main():
                    "commit to stable-trial, publish nothing")
     p.add_argument("--rebuild", action="store_true",
                    help="make: build every book, none from dist/release/.built")
+    p.add_argument("-j", "--jobs", type=int, default=0,
+                   help="make: editions built at a time (default: one per CPU)")
     p.set_defaults(fn=lambda a: __import__("release").main(a))
     p = sub.add_parser("export", help="a release laid out for the books.freely.giving "
                        "site, with its IMPORT.md (export.py)")

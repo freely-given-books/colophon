@@ -198,6 +198,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import tomllib
 from pathlib import Path
 
@@ -851,11 +852,18 @@ def run_gates(s, outdir, log=print, trial=False):
         res["_accepted"] = [p for p in problems if p in accepted and " footnote " in p]
         res["print"] = [p for p in problems if p not in res["_accepted"]]
         return files, res
+    # verify.py (a TEI round trip, Java validation) and the builds read the
+    # same book and write apart: run them together
+    import concurrent.futures as cf
+    verifying = None
     if not modern:
         log("  verify.py ...")
-        res["verify"] = [who(t) + p for t in texts for p in gate_verify(t)]
+        verifying = cf.ThreadPoolExecutor(1).submit(
+            lambda: [who(t) + p for t in texts for p in gate_verify(t)])
     log("  building ...")
     files, built = gate_builds(fgb.Book(d), outdir, s.get("build"))
+    if verifying:
+        res["verify"] = verifying.result()
     res["print"] = [p for p in built if "EPUB" not in p]
     # footnotes set a page from their marker (a Typst limitation, not a Lulu
     # rule) that the editor has accepted, each by its message, in RELEASE.toml
@@ -1748,6 +1756,7 @@ class Store:
     def __init__(self, out, use=True):
         self.dir = out / ".built"
         self.use = use
+        self.lock = threading.Lock()        # editions are kept from several threads
         p = self.dir / "index.json"
         self.index = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
 
@@ -1770,14 +1779,15 @@ class Store:
 
     def keep(self, s, key, root, files, e):
         """Remember an edition's files (in root) and its entry for later makes."""
-        self.dir.mkdir(parents=True, exist_ok=True)
-        for f in files:
-            p = self.dir / f["sha256"]
-            if not p.exists():
-                place(root / f["name"], p)
-        self.index[s["unit"]] = {"key": key, "files": files,
-                                 "entry": json.loads(json.dumps(e))}
-        self.save()
+        with self.lock:
+            self.dir.mkdir(parents=True, exist_ok=True)
+            for f in files:
+                p = self.dir / f["sha256"]
+                if not p.exists():
+                    place(root / f["name"], p)
+            self.index[s["unit"]] = {"key": key, "files": files,
+                                     "entry": json.loads(json.dumps(e))}
+            self.save()
 
     def save(self):
         if not self.dir.exists():
@@ -1812,6 +1822,61 @@ def reuse(s, key, store, root, trial, carried=False):
     print(f"  unchanged since its last build ({s['tag']['tag']}, same tools): "
           f"{len(files)} file(s) from {store.dir.name}/")
     return e
+
+
+class _ThreadOut:
+    """sys.stdout while several editions build: each thread's writes go to
+    its own buffer, if it has one, so one edition's lines stay together."""
+
+    def __init__(self, real):
+        self.real, self.local = real, threading.local()
+
+    def write(self, text):
+        buf = getattr(self.local, "buf", None)
+        return (buf or self.real).write(text)
+
+    def flush(self):
+        pass
+
+    def __getattr__(self, name):
+        return getattr(self.real, name)
+
+
+def run_parallel(tasks, jobs):
+    """Each (fn, unit) of tasks run, jobs at a time; yields each result as the
+    next one in the list is ready, its printed output shown first, whole."""
+    import concurrent.futures as cf
+    import io
+    real, proxy = sys.stdout, None
+    if jobs > 1:
+        proxy = sys.stdout = _ThreadOut(real)
+
+    def one(fn, s):
+        if proxy is None:
+            return fn(s), ""
+        buf = proxy.local.buf = io.StringIO()
+        try:
+            return fn(s), buf.getvalue()
+        except BaseException as e:
+            e.output = buf.getvalue()
+            raise
+        finally:
+            proxy.local.buf = None
+
+    try:
+        with cf.ThreadPoolExecutor(jobs) as ex:
+            futures = [ex.submit(one, fn, s) for fn, s in tasks]
+            for f in futures:
+                try:
+                    result, text = f.result()
+                except BaseException as e:
+                    real.write(getattr(e, "output", ""))
+                    raise
+                real.write(text)
+                real.flush()
+                yield result
+    finally:
+        sys.stdout = real
 
 
 def cmd_make(a):
@@ -1852,19 +1917,19 @@ def cmd_make(a):
     # a release is not a fixed tool, so a trial on one builds everything
     store = Store(root.parent, use=not getattr(a, "rebuild", False) and bool(colophon_release()))
     keys = {s["unit"]: build_key(s, colophon) for s in done + carried}
-    for s in done:
+
+    def make_done(s):
+        """One done edition: (entry, None), or (None, its name) if a gate fails."""
         d = s["dir"]
         print(f"\n== {s['name']} {s['tag']['version']}")
         e = reuse(s, keys[s["unit"]], store, root, a.trial)
         if e:
-            entries.append(e)
-            continue
+            return e, None
         with tempfile.TemporaryDirectory(prefix="fgb-release-") as tmp:
             built, res = run_gates(s, Path(tmp), trial=a.trial)
             show_gates(res)
             if any(v for k, v in res.items() if not k.startswith("_")):
-                failed.append(s["name"])
-                continue
+                return None, s["name"]
             # a point version's print is revision N's: the PDFs and covers
             # built at the vN tag, named vN; its EPUBs carry vN.M
             version = s["tag"]["version"]
@@ -1888,13 +1953,13 @@ def cmd_make(a):
                               "sha256": sha256(dest)})
         e = entry(s, fgb.Book(d), files)
         store.keep(s, keys[s["unit"]], root, files, e)
-        entries.append(e)
-    for s in carried:
+        return e, None
+
+    def make_carried(s):
         print(f"\n== {s['name']} {s['tag']['version']} (carried, from its tag)")
         e = reuse(s, keys[s["unit"]], store, root, a.trial, carried=True)
         if e:
-            entries.append(e)
-            continue
+            return e, None
         version = printed = s["tag"]["version"]
         if is_point(version):
             printed = print_version(version)
@@ -1919,10 +1984,21 @@ def cmd_make(a):
                                 then=finish, edition=s["build"])
             except SystemExit as err:
                 print(f"  failed to build from its tag: {err}")
-                failed.append(s["name"])
-                continue
+                return None, s["name"]
         store.keep(s, keys[s["unit"]], root, e["files"], e)
-        entries.append(e)
+        return e, None
+
+    # editions build several at a time (each is mostly Typst, Java and
+    # epubcheck waiting): one task each, its output kept and shown whole
+    # when it finishes, in the order of the list
+    tasks = [(make_done, s) for s in done] + [(make_carried, s) for s in carried]
+    jobs = max(1, min(getattr(a, "jobs", 0) or os.cpu_count() or 2, len(tasks)))
+    print(f"\nbuilding {len(tasks)} edition(s), {jobs} at a time ...", flush=True)
+    for e, bad in run_parallel(tasks, jobs):
+        if bad:
+            failed.append(bad)
+        else:
+            entries.append(e)
     if failed:
         sys.exit(f"\nno release: {', '.join(failed)} failed a gate (above). A signed-off "
                  "book that no longer passes needs fixing and a new sign-off.")
