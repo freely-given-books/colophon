@@ -273,6 +273,25 @@ is not frozen (make builds it). Release 2026.12.05: 445 files, 138 served with o
 catalog (the rebuilt files of 2026.12.05 were never uploaded over the older ones), so the first release
 after adopt needs `--accept-changed-bytes` once; its catalog then matches the Worker.
 
+**Editions made together** (0.72.0; supersedes the WIP branch `release-speed`, 878cc3f): `make -j N`
+(`--jobs`; default half the CPUs, as each edition runs Typst, itself parallel, and an epubcheck JVM) makes
+N editions at a time with `make_edition` in threads (`run_ordered`): the heavy work is subprocesses
+(Typst, Java, the Python page builders), and threads share the store in memory. Each edition prints into
+its own buffer (`ThreadOut` over stdout and stderr), shown whole in the list's order, and writes its files
+into `<release>/.parts/<n>/`, which the main thread moves into the release folder in the list's order, so
+the release (catalog, `SHA256SUMS`) is the same for any `-j` (2026-12-06, all 48 editions: `--rebuild -j1`
+571 s, `-j8` 235 s, `SHA256SUMS` and catalog byte-identical; a make with every edition frozen 11 s at
+either). `Store.wrap` gives a cover's stored images in a fresh cut's order (back, spine, front), so a
+later make's catalog lists them as the first did. The locks: `layout.RUNPY` around every `runpy.run_path` of an `editorial.py` (`fgb.Book`,
+`layout.settings`; runpy swaps `sys.argv[0]` and a `sys.modules` entry while it runs);
+`release.WORKTREES` around `git worktree add/remove` (`tag_tree`); `packages.ensure` one at a time;
+`Store.lock` (an RLock) around whatever writes the store or its index (`freeze`, `keep_pages`,
+`set_entry`, `put`, `wrap`, `save`; sha256s are taken outside it; `index.json` is written to a `.part`
+and renamed); `fgb.ground_lock(cover)` around a plate cover's ground pass (a Classic and its Modern may
+share `cover.typ`; its passes now write in a temporary folder, not beside the cover, so another edition's
+clean gate never sees them). `release.place` links under a `.part` name and renames, so a name placed
+twice at once is one whole file. `-j1` runs in the main thread, as before.
+
 A whole version may follow a point version with nothing changed since (0.67.1; the editor, 2026-12-05):
 `sign` refuses an unchanged book only after a whole version, or for another point version, so a book not yet on
 Lulu signed vN.M can be signed vN+1 and its print (built from vN at a point version) becomes the revision.
