@@ -31,6 +31,7 @@ the id from the book's Lulu link (".../product-dy7vjp4.html").
 """
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -209,7 +210,15 @@ def own_covers(b, d, lulu_dir, links):
     return added
 
 
-GITHUB = "freely-given-books/books"
+# Where a release's files are downloaded from: the files Worker (books
+# cloudflare/files/), which serves R2, where ./release sends them; the GitHub
+# release keeps only its record (catalog.json, CATALOG.md, site.json,
+# SHA256SUMS). FILES_URL in the environment overrides it.
+FILES_URL = "https://commonweal-files.commonweal-cf.workers.dev"
+
+
+def files_url():
+    return (os.environ.get("FILES_URL") or FILES_URL).rstrip("/")
 
 
 def kind(name):
@@ -233,7 +242,11 @@ def kind(name):
 
 def site_manifest(rel):
     """site.json for a release folder: what books.freely.giving needs to pull
-    the release straight from GitHub (its sync-freely-given script). Per book
+    the release (its sync-freely-given script). Each file is at download + its
+    name, the files Worker (files_url()), except a page (.html), which the
+    Worker serves by its sha256: at download + paths[name]
+    (web/<sha256>/<name>). The record (site.json, SHA256SUMS) stays on the
+    GitHub release. Per book
     one edition per site page (one per volume for a book in volumes), each
     with the site's slug, its Lulu link, its page count and its files by kind,
     and per book the year first published, a reader's description and tags
@@ -310,8 +323,13 @@ def site_manifest(rel):
                       # in modern English (the site owner, 2026-11-24)
                       "tags": p.get("tags", ["modernized" if modern else "classic"]),
                       "note": p.get("note", ""), "editions": editions})
+    # the pages the site links (reader, compare), by their sha256, as the Worker keeps them
+    listed = {f for b in books for ed in b["editions"] for f in ed["files"].values()}
+    paths = {f["name"]: f"web/{f['sha256']}/{f['name']}"
+             for b in cat["books"] for f in b["files"]
+             if f["name"] in listed and f["name"].endswith(".html") and f.get("sha256")}
     data = {"schema": 1, "release": cat["release"],
-            "download": f"https://github.com/{GITHUB}/releases/download/{cat['release']}/",
+            "download": files_url() + "/", "paths": dict(sorted(paths.items())),
             "books": books, "print_volumes": print_volumes}
     (rel / "site.json").write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n",
                                    encoding="utf-8")

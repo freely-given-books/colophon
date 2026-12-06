@@ -212,3 +212,23 @@ def test_stable_keeps_the_books_with_the_volume(vol):
                                        carried=[s])
     assert git(repo, "show", f"{commit_}:books/a/x/chapters/typ/chapter-01.typ") == \
         FILES["chapters/typ/chapter-01.typ"].strip()
+
+
+def test_site_json_downloads_from_the_files_worker(vol, tmp_path, monkeypatch):
+    """site.json's download base is the files Worker (FILES_URL overrides it), and a
+    page the site links is at download + paths[name], web/<sha256>/<name>."""
+    rel = tmp_path / "rel"
+    rel.mkdir()
+    files = [{"name": "vol-v1.epub", "sha256": "e" * 64},
+             {"name": "vol-v1-reader.html", "sha256": "a" * 64},
+             {"name": "vol-v1-parallel.html", "sha256": "b" * 64}]
+    cat = {"release": "r", "books": [{"book": "a/vol", "folder": "vol", "title": "a/vol",
+                                      "author": "A", "version": "v1", "summary": "",
+                                      "files": files}]}
+    (rel / "catalog.json").write_text(json.dumps(cat), encoding="utf-8")
+    monkeypatch.delenv("FILES_URL", raising=False)
+    data = export.site_manifest(rel)
+    assert data["download"] == "https://commonweal-files.commonweal-cf.workers.dev/"
+    assert data["paths"] == {"vol-v1-reader.html": "web/" + "a" * 64 + "/vol-v1-reader.html"}
+    monkeypatch.setenv("FILES_URL", "http://127.0.0.1:8787/")
+    assert export.site_manifest(rel)["download"] == "http://127.0.0.1:8787/"

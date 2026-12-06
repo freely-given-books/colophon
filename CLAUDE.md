@@ -291,6 +291,13 @@ one per volume up to the edition's highest (a Modern's are numbered as its book'
 book new to the site, can always build the book's page from our data. A Modern English edition with no `tags`
 of its own goes out as `["modernized"]`, the Classic's default `["classic"]`.
 
+**site.json downloads from the files Worker** (0.71.1): its `download` base is the files Worker
+(`export.FILES_URL`, https://commonweal-files.commonweal-cf.workers.dev; `FILES_URL` in the environment
+overrides it), not the GitHub release, which keeps only the record (`catalog.json`, `CATALOG.md`,
+`site.json`, `SHA256SUMS`). A file is at `download + name`, except a page the site links (reader,
+compare), which the Worker serves by its sha256: `download + paths[name]` (`web/<sha256>/<name>`).
+books.freely.giving's sync must fetch `site.download + (site.paths[name] || name)`.
+
 `make` also records each print book's facts in `catalog.json` (`printfacts.py`, 0.63.0), so a
 site never opens the PDFs: an interior PDF's file record gets `print` (`pages`, `width`,
 `height` in inches), a cover PDF's gets `wrap` (`spine` in inches, the spine's average
