@@ -235,6 +235,10 @@ and an unchanged book keeps its bytes from release to release. A changed book, o
 whose stored files are missing or damaged, a colophon that is not at a release tag,
 or `--rebuild` builds as before. Deleting `.built/` is safe: the next make builds all.
 
+A whole version may follow a point version with nothing changed since (0.67.1; the editor, 2026-12-05):
+`sign` refuses an unchanged book only after a whole version, or for another point version, so a book not yet on
+Lulu signed vN.M can be signed vN+1 and its print (built from vN at a point version) becomes the revision.
+
 A point version's release (0.65.1) keeps the front covers (`-front.png`) the EPUB build renders
 from the covers' Typst, with its EPUBs; 2026.11.24.2 lacked them (the Institutes' covers are
 their own design, so no print build makes the PNGs) and the site showed no covers.

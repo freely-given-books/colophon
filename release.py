@@ -1420,7 +1420,9 @@ def cmd_sign(a):
     tag = f"{s['unit']}/v{n.lstrip('v')}"
     if git("rev-parse", "-q", "--verify", f"refs/tags/{tag}", check=False).returncode == 0:
         sys.exit(f"{tag} exists already")
-    if s.get("tag") and not s["changed"]:
+    # unchanged since a point version, a whole one may still follow: it makes the print signed at
+    # the point version a Lulu revision (a book not yet on Lulu, the editor 2026-12-05)
+    if s.get("tag") and not s["changed"] and (point or not is_point(s["tag"]["tag"].rsplit("/", 1)[1])):
         sys.exit(f"{s['name']} is unchanged since {s['tag']['tag']}: nothing new to sign off")
     print(f"{s['name']}: the gates before signing off {tag}")
     with tempfile.TemporaryDirectory(prefix="fgb-release-") as tmp:

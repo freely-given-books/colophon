@@ -301,3 +301,30 @@ def test_asset_names_do_not_collide(lib):
               ("b-modern.pdf", "cover-modern.pdf", "cover-modern-front.png",
                "b-modern.epub", "b-modern-reader.html")}
     assert not names & modern and all("-modern" in n for n in modern)
+
+
+def test_whole_version_after_an_unchanged_point(lib, monkeypatch):
+    """Unchanged since v1.1, a whole v2 may be signed (its print a Lulu revision); another point
+    version, or anything after an unchanged whole version, is refused."""
+    repo = lib.parents[2]
+    monkeypatch.setattr(fgb, "find_book", lambda *a, **k: lib)
+    monkeypatch.setattr(release, "run_gates", lambda s, out, **k: ([], {"record": []}))
+    monkeypatch.setattr(release, "signature", lambda t: (False, "not checked"))
+    tags, real_run = [], subprocess.run
+
+    def fake_run(cmd, *a, **k):
+        if "tag" in cmd and "-s" in cmd:
+            tags.append(cmd[cmd.index("-s") + 1])
+            tag(repo, cmd[cmd.index("-s") + 1])
+            return SimpleNamespace(returncode=0)
+        return real_run(cmd, *a, **k)
+    monkeypatch.setattr(release.subprocess, "run", fake_run)
+    tag(repo, "a/b/v1")
+    tag(repo, "a/b/v1.1")
+    args = dict(book="b", note=None, modern=False)
+    with pytest.raises(SystemExit):
+        release.cmd_sign(SimpleNamespace(version=None, point=True, **args))
+    release.cmd_sign(SimpleNamespace(version=None, point=False, **args))
+    assert tags == ["a/b/v2"]
+    with pytest.raises(SystemExit):
+        release.cmd_sign(SimpleNamespace(version=None, point=False, **args))
