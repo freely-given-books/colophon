@@ -30,8 +30,19 @@ the TEI root element and returning a list of files, in reading order:
      "epigraph": None,                     # optional: (reference, verse) printed
                                            # elements (heads: Edwards's 1 Pet 1:8 over
                                            # Part I) set as the file's scripture
-                                           # epigraph, as an <epigraph> is
-     "kicker": None,                       # optional: the file's place in the
+                                           # epigraph, as an <epigraph> is; or a
+                                           # list of such pairs, one epigraph each
+                                           # (Spurgeon's Morning, July 12: three texts)
+     "epigraph_after": False,              # optional: True sets each epigraph's
+                                           # reference after its verse (the verse,
+                                           # then "— Joshua 5:12"); with
+                                           # TYPST_EPIGRAPH in editorial.py
+                                           # ("#text-line[{verse}]\n\n#text-ref[{ref}]":
+                                           # the fields in that order, each a block of
+                                           # its own, the verse with its printed
+                                           # italics) the print sets it with the
+                                           # book's own macros
+     "kicker": None,                      # optional: the file's place in the
                                            # work's own divisions ("The Fourth
                                            # Treatise · §§. 1–12"), a line under
                                            # its title (ebook; print: <kicker>)
@@ -119,6 +130,26 @@ def summary_end(el):
     return all(inset(e) for e in before)
 
 
+def epigraphs(f):
+    """A file's scripture epigraphs as (reference, verse) pairs: its "epigraph"
+    is one pair, or a list of pairs."""
+    e = f.get("epigraph")
+    if not e:
+        return []
+    if isinstance(e, list) and isinstance(e[0], (list, tuple)):
+        return [tuple(p) for p in e]
+    return [tuple(e)]
+
+
+def epigraph_elements(f):
+    """The epigraphs' printed elements in the order the edition sets them
+    (each verse before its reference with "epigraph_after")."""
+    out = []
+    for ref, verse in epigraphs(f):
+        out += [verse, ref] if f.get("epigraph_after") else [ref, verse]
+    return out
+
+
 def subtitles(f):
     """A file's subtitle heads as a list (the layout may give one element or several)."""
     s = f.get("subtitle")
@@ -146,7 +177,7 @@ def check(root, files, cfg):
     covered = set()
     for f in files:
         for p in f["parts"] + subtitles(f) \
-                + list(f.get("epigraph") or []):
+                + epigraph_elements(f):
             covered.add(p)
     missing = []
 

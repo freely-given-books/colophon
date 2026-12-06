@@ -96,7 +96,7 @@ def main():
     toks = tokenize(text, {"macron": 0, "gap": 0})
     # a layout's epigraph heads are cased as text by the machine pass
     for f in (layout.book_layout(root, cfg) or []):
-        EPIGRAPHS.update(f.get("epigraph") or ())
+        EPIGRAPHS.update(layout.epigraph_elements(f))
     compute_auto(toks)
     if args.list:
         list_editorial(toks)
@@ -225,7 +225,7 @@ def build_layout(args, tree, root, text, toks, files, cfg=None):
             if f["title"] and title and " ".join(title.split()) != " ".join(f["title"].split()):
                 unresolved.append((fname, "file title (change it in the LAYOUT)", title))
             sub = layout.subtitles(f)
-            sub += list(f.get("epigraph") or [])
+            sub += layout.epigraph_elements(f)
             SUBTITLES.update(sub)
             view = View([by_el[p] for p in sub + f["parts"]], None)
             st, s = review_division(view, review, fname, log, unresolved)
