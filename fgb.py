@@ -667,8 +667,12 @@ def build_one_epub(bk, outdir, e, root=REPO):
     for f in e.get("files", []):
         args += ["--files", f]
     if e.get("books"):
-        for m in parts:
+        notes = e.get("part_notes") or []
+        for i, m in enumerate(parts):
             args += ["--part-title", m.title]
+            if notes:
+                # the work's own descriptive line(s) under its part title (HTML)
+                args += ["--part-note", notes[i] if i < len(notes) else ""]
             if e.get("chapters"):
                 args += ["--chapters", m.dir / e["chapters"]]
     elif e.get("chapters"):

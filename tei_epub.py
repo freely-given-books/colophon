@@ -33,6 +33,8 @@ Options:
   --before FILE      extra page before the TEI divisions; repeatable, in order
   --after FILE       extra page after them; repeatable, in order
   --part-title T     several TEIs: the part title of each, in order (one per TEI)
+  --part-note H      several TEIs: the descriptive HTML under each part title, in order
+                     (one per TEI, empty for none)
   --chapters DIR     a second edition (the Modern English): each division's text
                      from DIR/<its layout file>.typ (chapters/modern), rendered
                      with Typst's HTML export, in place of the TEI's (headings
@@ -450,9 +452,13 @@ def book_pages(a, k, tei, page, landmarks, notes_used, typst_root, multi):
     chapters = a.chapters[k] if a.chapters else None
     if a.part_title:
         pid = f"{pre}part"
+        # --part-note: the work's own descriptive line(s) under its title (HTML, one per TEI;
+        # empty or absent for none)
+        note = a.part_note[k] if k < len(a.part_note) else ""
         page(pid, pid + ".xhtml", a.part_title[k],
              [f'<section id="{pid}" class="part">',
-              f"<h2>{html.escape(a.part_title[k], quote=False)}</h2>", "</section>"])
+              f"<h2>{html.escape(a.part_title[k], quote=False)}</h2>"]
+             + ([f'<div class="part-note">{note}</div>'] if note else []) + ["</section>"])
         if k == 0:
             landmarks.append(("bodymatter", pid + ".xhtml", "Start of Content"))
     root = etree.parse(tei).getroot()
@@ -507,6 +513,8 @@ def main():
     ap.add_argument("--typst-root")
     ap.add_argument("--chapters", action="append", default=[])
     ap.add_argument("--part-title", action="append", default=[])
+    ap.add_argument("--part-note", action="append", default=[],
+                    help="several TEIs: the HTML under each part title (one per TEI, empty for none)")
     ap.add_argument("--toc-depth", type=int, default=3,
                     help="deepest heading in the contents: 3 (h3, the default) or "
                     "4 (also h4, e.g. a book's numbered sections)")
