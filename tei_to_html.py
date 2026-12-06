@@ -593,9 +593,11 @@ class HtmlR(R):
                 t = self.text(extra)
                 if t:
                     out.append(f'<p class="subtitle">{t}</p>')
-        if f.get("epigraph"):
-            ref, verse = (self.text(e) for e in f["epigraph"])
-            out.append(self.epigraph_div(ref, verse) if self.layer == "reg"
+        after = bool(f.get("epigraph_after"))
+        for pair in layout.epigraphs(f):
+            ref, verse = (self.text(e) for e in pair)
+            out.append(self.epigraph_div(ref, verse, after) if self.layer == "reg"
+                       else f"<p>{verse}</p><p>{ref}</p>" if after
                        else f"<p>{ref}</p><p>{verse}</p>")
         for el in f["parts"]:
             if local(el) == "div":

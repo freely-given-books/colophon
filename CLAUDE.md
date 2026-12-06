@@ -518,7 +518,12 @@ and TEI files, read by `build_tei.py`, `tei_extract.py` and
 `tcp_structure.py`: `MACRON_M`, `GAP_FIXES`, `LOWERCASE_COMMON_NOUNS`,
 `REPORT_NOTES`, `SKIP_DIVISIONS` (printed divisions the edition leaves out),
 `TYPST_PREAMBLE` and `TYPST_HEADING` (e.g. `"#chapter[{title}][{short}]"`
-for a book with its own heading macro), `LAYOUT`/`DIV_LEVELS`/`RUN_IN_DIVS`
+for a book with its own heading macro), `TYPST_EPIGRAPH` (0.73.0; Spurgeon's Morning and
+Evening: `"#text-line[{verse}]\n\n#text-ref[{ref}]"`, a layout file's scripture epigraphs set
+with the book's own macros, each field a block of its own so the review lines it up with its
+printed paragraph, the verse with its printed italics; a layout file's `"epigraph"` may be a
+list of (reference, verse) pairs, and `"epigraph_after"` sets each reference after its verse,
+in print, ebook and side-by-side), `LAYOUT`/`DIV_LEVELS`/`RUN_IN_DIVS`
 (any other shape, see `layout.py`). Machine-pass switches, all off by
 default (Gouge turns them on): `SPELLING` (the book's own words over the
 shared table, e.g. "domestical"), `MODERNIZE_NOTES`, `LATIN_RUNS` (Latin

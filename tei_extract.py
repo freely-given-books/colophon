@@ -1136,13 +1136,19 @@ def layout_file_lines(r, f, cfg, pre):
             t = collapse(r.inline(extra)).strip()
             if t:
                 lines += [f"#align(center)[{t}]" if r.layer == "reg" else t, ""]
-    if f.get("epigraph"):
-        ref, verse = f["epigraph"]
+    after = bool(f.get("epigraph_after"))
+    for ref, verse in layout.epigraphs(f):
         ref_t, verse_t = (collapse(r.inline(e)).strip() for e in (ref, verse))
-        if r.layer == "reg":
-            lines += epigraph_block(ref_t, verse_t)
+        if r.layer == "reg" and cfg.get("TYPST_EPIGRAPH"):
+            # the book's own macros, the verse (its italics as printed) and the reference each
+            # a block of its own, so the review aligns them with their printed paragraphs
+            # (Spurgeon's verse line: "#text-line[{verse}]\n\n#text-ref[{ref}]")
+            lines += [cfg["TYPST_EPIGRAPH"].format(
+                ref=ref_t, verse=block_start_escape(verse_t)), ""]
+        elif r.layer == "reg":
+            lines += epigraph_block(ref_t, verse_t, after)
         else:
-            lines += [ref_t, "", verse_t, ""]
+            lines += [verse_t, "", ref_t, ""] if after else [ref_t, "", verse_t, ""]
     for el in f["parts"]:
         part_lines(r, el, 3, lines)
         if summary_space(r) and layout.summary_end(el):
