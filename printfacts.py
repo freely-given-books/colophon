@@ -73,10 +73,13 @@ def wrap_images(cover, W, H, tw, th, spine, out):
     return names, colour
 
 
-def add(root, entries, sha256):
+def add(root, entries, sha256, wrap=None):
     """Add the print facts to each entry's file records, and the wrap
     images to the release (root) and its entries. Returns the names of the
-    covers that could not be cut (their size does not fit their trim)."""
+    covers that could not be cut (their size does not fit their trim).
+    wrap: wrap_images, or what stands in for it (release.py's takes the
+    images frozen with their cover from its store)."""
+    wrap = wrap or wrap_images
     skipped = []
     for e in entries:
         recs = {f["name"]: f for f in e["files"]}
@@ -104,7 +107,7 @@ def add(root, entries, sha256):
             if not spine > 0 or abs(H - th - 2 * BLEED) > 0.02:
                 skipped.append(name)
                 continue
-            names, colour = wrap_images(root / name, W, H, tw, th, spine, root)
+            names, colour = wrap(root / name, W, H, tw, th, spine, root)
             rec["wrap"] = {"spine": r3(spine), "color": colour, "back": names["back"],
                            "spine_image": names["spine"], "front": names["front"]}
             for n in names.values():

@@ -40,6 +40,13 @@ again. Books move on one at a time; none drops out of a release for it.
                                  that the book has changed since; --clear
                                  takes it back; --modern for the Modern
                                  English edition
+  ./fgb release adopt URL        freeze what the files Worker at URL serves
+                                 for every download of the last published
+                                 release (origin/stable's catalog.json) in
+                                 dist/release/.built (--out DIR: DIR/.built),
+                                 and list each name whose bytes differ from
+                                 that catalog; run again, it fetches only
+                                 what it lacks
   ./fgb release make             a release of every done book: the gates,
                                  then dist/release/<date>/ (PDFs, EPUBs,
                                  covers, reader and comparison pages,
@@ -54,7 +61,10 @@ again. Books move on one at a time; none drops out of a release for it.
                                  frozen from dist/release/.built (built
                                  once, at sign-off or the first make);
                                  --full-gates runs verify.py again,
-                                 --rebuild builds every book
+                                 --rebuild builds every book. A file
+                                 origin/stable's catalog has under the same
+                                 name with other bytes fails the make
+                                 (--accept-changed-bytes publishes it)
 
 The gates, every one of which a done book must pass (make, after sign-off,
 skips verify, and print and epub where the downloads are frozen):
@@ -1807,6 +1817,9 @@ def entry(s, bk, files, carried=False, built_with=None):
 #   frozen["<unit>@<tag>"] = {commit, files: [{name, built_as, sha256, bytes}],
 #                             built_with: {colophon, typst}}
 #   web["<unit>"] = {key, files: [{name, sha256, bytes}], entry}
+#   derived["<cover sha256>"] = {color, files: {back, spine, front: {sha256, bytes}}}
+#     (the wrap images cut from a cover PDF, frozen with it: Store.wrap)
+# An adopted record (./fgb release adopt) has built_with "adopted from R2".
 # `name` is the file's release name, `built_as` the name the build gave it (the
 # web pages find the EPUB and PDF by those: fgb.build_web). A point version's
 # record holds its EPUBs and front covers; its print is its vN's record.
@@ -1917,9 +1930,10 @@ class Store:
         p = self.dir / "index.json"
         raw = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
         if "frozen" in raw or "web" in raw:
-            self.index = {"frozen": raw.get("frozen", {}), "web": raw.get("web", {})}
+            self.index = {"frozen": raw.get("frozen", {}), "web": raw.get("web", {}),
+                          "derived": raw.get("derived", {})}
         else:
-            self.index = {"frozen": {}, "web": {}}
+            self.index = {"frozen": {}, "web": {}, "derived": {}}
             self.migrate(raw)
 
     @property
@@ -1929,6 +1943,10 @@ class Store:
     @property
     def web(self):
         return self.index["web"]
+
+    @property
+    def derived(self):
+        return self.index["derived"]
 
     def migrate(self, old):
         """An index from before frozen downloads (0.64.0-0.70.0: each unit's
@@ -2037,6 +2055,35 @@ class Store:
                           "entry": json.loads(json.dumps(entry)) if entry else None}
         self.save()
 
+    def put(self, p):
+        """A file into the store under its sha256: its record (no name)."""
+        h = sha256(p)
+        self.dir.mkdir(parents=True, exist_ok=True)
+        if not (self.dir / h).exists():
+            place(p, self.dir / h)
+        return {"sha256": h, "bytes": p.stat().st_size}
+
+    def wrap(self, cover, W, H, tw, th, spine, out):
+        """printfacts.wrap_images, the images frozen with their cover: the
+        back, spine and front webp of a cover PDF (by its sha256) are cut once
+        and kept, as its downloads are (a newer Pillow, libwebp or poppler
+        cuts other bytes, and a published name never changes its bytes)."""
+        h = sha256(cover)
+        stem = cover.name[:-len(".pdf")]
+        d = self.derived.get(h) if self.use else None
+        if d and all(map(self.intact, d["files"].values())):
+            names = {}
+            for part, f in d["files"].items():
+                names[part] = f"{stem}-{part}.webp"
+                place(self.dir / f["sha256"], out / names[part])
+            return names, d["color"]
+        names, colour = printfacts.wrap_images(cover, W, H, tw, th, spine, out)
+        if self.write and not (d and all(map(self.intact, d["files"].values()))):
+            self.derived[h] = {"color": colour, "built_with": fgb.git_state(fgb.HERE),
+                               "files": {part: self.put(out / n) for part, n in names.items()}}
+            self.save()
+        return names, colour
+
     def save(self):
         if not self.write or not self.dir.exists():
             return
@@ -2045,6 +2092,7 @@ class Store:
         # every frozen file, and each edition's newest web pages
         live = {f["sha256"] for r in self.frozen.values() for f in r["files"]}
         live |= {f["sha256"] for r in self.web.values() for f in r["files"]}
+        live |= {f["sha256"] for r in self.derived.values() for f in r["files"].values()}
         for p in self.dir.iterdir():
             if p.is_file() and p.name != "index.json" and p.name not in live:
                 p.unlink()
@@ -2128,7 +2176,8 @@ def make_edition(s, a, store, root, built_with, carried=False):
                 # the v3.1 build, once from v3's print, with other bytes)
                 pfiles, pwith = point_print(store, s, tmp, name, built_with)
                 files = files + pfiles
-                with_ = dict(with_, print=pwith)
+                with_ = (dict(with_, print=pwith) if isinstance(with_, dict)
+                         else {"downloads": with_, "print": pwith})
             records = []
             for f in files:
                 dest = root / name(f)
@@ -2164,6 +2213,218 @@ def make_edition(s, a, store, root, built_with, carried=False):
                 store.web[s["unit"]]["entry"] = {k: v for k, v in e.items() if k != "files"}
                 store.save()
     return e
+
+
+def published(ref=f"origin/{BRANCH}"):
+    """The catalog of the last published release (origin/stable's
+    catalog.json), or None (none yet: a first release)."""
+    r = git("show", f"{ref}:catalog.json", check=False)
+    return json.loads(r.stdout) if r.returncode == 0 else None
+
+
+def changed_bytes(entries, ref=f"origin/{BRANCH}"):
+    """The immutability guard: each file of these entries (not the web
+    pages, which may change) whose name the last published catalog has with
+    other bytes, [(name, [published sha256s], new sha256)]; None when nothing
+    has been published."""
+    cat = published(ref)
+    if cat is None:
+        return None
+    was = {}
+    for e in cat["books"]:
+        for f in e["files"]:
+            if not f["name"].endswith(".html"):
+                was.setdefault(f["name"], set()).add(f["sha256"])
+    changed = {}
+    for e in entries:
+        for f in e["files"]:
+            n = f["name"]
+            if n in was and f["sha256"] not in was[n]:
+                changed[n] = (n, sorted(was[n]), f["sha256"])
+    return [changed[n] for n in sorted(changed)]
+
+
+def guard(entries, accept=False):
+    """The immutability guard: fails (exits) when a file of the release has
+    a name the last published catalog has with other bytes, unless accepted."""
+    changed = changed_bytes(entries)
+    if changed is None:
+        print(f"\nno origin/{BRANCH} catalog: a first release, nothing to compare")
+    elif changed:
+        print(f"\n{len(changed)} file(s) published before with other bytes "
+              f"(origin/{BRANCH}'s catalog.json):")
+        for name, was, now in changed:
+            print(f"  {name}: {now[:12]}…, published {', '.join(w[:12] + '…' for w in was)}")
+        if not accept:
+            sys.exit("\nno release: a published name must keep its bytes. If the store "
+                     "lacks what was published, `./fgb release adopt URL` freezes the "
+                     "files Worker's bytes; to publish these anyway, make again with "
+                     "--accept-changed-bytes. Nothing was committed.")
+        print("  accepted (--accept-changed-bytes)")
+
+
+ADOPTED = "adopted from R2"
+SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+
+
+def fetch(url, dest):
+    """GET url into dest: None, or why not ("HTTP 404", ...)."""
+    import urllib.error
+    import urllib.request
+    req = urllib.request.Request(url, headers={"User-Agent": "fgb-release-adopt"})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r, open(dest, "wb") as f:
+            shutil.copyfileobj(r, f, 1 << 20)
+        return None
+    except urllib.error.HTTPError as e:
+        return f"HTTP {e.code}"
+    except (urllib.error.URLError, OSError) as e:
+        return str(getattr(e, "reason", e))
+
+
+def adopt_plan(cat):
+    """What adopting a published catalog freezes: {"<unit>@<tag>": {unit,
+    tag, commit, folder, version, names}} (a point version's print under its
+    vN, its EPUBs and front covers under itself), and the wrap images
+    [(cover name, its "wrap")]. Problems: [str]."""
+    groups, wraps, problems = {}, [], []
+    for e in cat["books"]:
+        u, t, version = e["unit"], e["signed_off"]["tag"], e["version"]
+        for f in e["files"]:
+            n = f["name"]
+            if n.endswith((".html", ".webp")):
+                continue
+            tag, commit = t, e["signed_off"]["commit"]
+            if is_point(version) and not keeps_epub_build(Path(n)):
+                tag = f"{u}/{print_version(version)}"
+                r = git("rev-list", "-n", "1", tag, check=False)
+                if r.returncode:
+                    problems.append(f"{n}: no tag {tag} here (git fetch --tags?)")
+                    continue
+                commit = r.stdout.strip()
+            g = groups.setdefault(f"{u}@{tag}", {"unit": u, "tag": tag, "commit": commit,
+                                                 "folder": e["folder"], "version": version,
+                                                 "names": []})
+            if n not in g["names"]:
+                g["names"].append(n)
+        wraps += [(f["name"], f["wrap"]) for f in e["files"] if f.get("wrap")]
+    return groups, wraps, problems
+
+
+def cmd_adopt(a):
+    """Freeze the bytes the files Worker serves for every download of the
+    last published release (origin/stable's catalog.json), so `make` gives
+    each published name the bytes readers already have."""
+    from concurrent.futures import ThreadPoolExecutor
+    url = (a.book or "").rstrip("/")
+    if not re.match(r"https?://", url):
+        sys.exit("usage: ./fgb release adopt URL [--out DIR] (URL: the public files "
+                 "Worker, e.g. https://commonweal-files.commonweal-cf.workers.dev)")
+    cat = published()
+    if cat is None:
+        sys.exit(f"no origin/{BRANCH} catalog.json: nothing published to adopt "
+                 "(git fetch origin first?)")
+    root = Path(a.out).resolve() if a.out else REPO / "dist" / "release"
+    store = Store(root)
+    groups, wraps, problems = adopt_plan(cat)
+    want = {}   # name -> catalog sha256s
+    for e in cat["books"]:
+        for f in e["files"]:
+            if not f["name"].endswith(".html"):
+                want.setdefault(f["name"], set()).add(f["sha256"])
+    # a record adopted before, intact, is not fetched again (the Worker never
+    # changes a name's bytes)
+    have = {}
+    for key, g in groups.items():
+        r = store.frozen.get(key)
+        if (r and r.get("adopted") and r["commit"] == g["commit"]
+                and {f["name"] for f in r["files"]} == set(g["names"])
+                and all(map(store.intact, r["files"]))):
+            have.update({f["name"]: f for f in r["files"]})
+    covers = {n: w for n, w in wraps}
+    for n, w in wraps:
+        d = store.derived.get(have[n]["sha256"]) if n in have else None
+        if d and d.get("built_with") == ADOPTED and all(map(store.intact, d["files"].values())):
+            for part, f in d["files"].items():
+                have[w["spine_image" if part == "spine" else part]] = f
+    names = sorted({n for g in groups.values() for n in g["names"]} |
+                   {w[k] for w in covers.values() for k in ("back", "spine_image", "front")})
+    names = [n for n in names if n not in have]
+    bad = [n for n in names if not SAFE_NAME.fullmatch(n)]
+    problems += [f"{n}: not a file name" for n in bad]
+    names = [n for n in names if n not in bad]
+    print(f"adopting release {cat['release']} from {url}: {len(want)} file(s) in its "
+          f"catalog, {len(have)} adopted before, {len(names)} to fetch")
+    tmp = store.dir / ".adopt"
+    tmp.mkdir(parents=True, exist_ok=True)
+    got, missing = dict(have), {}
+
+    def one(n):
+        return n, fetch(f"{url}/{n}", tmp / n)
+    try:
+        with ThreadPoolExecutor(8) as pool:
+            for i, (n, err) in enumerate(pool.map(one, names), 1):
+                if err:
+                    missing[n] = err
+                else:
+                    got[n] = store.put(tmp / n)
+                    (tmp / n).unlink()
+                if i % 50 == 0:
+                    print(f"  {i}/{len(names)} fetched")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    # each sign-off's downloads, frozen as served
+    counts = {"new": 0, "same": 0, "replaced": 0, "incomplete": 0}
+    for key, g in groups.items():
+        if any(n not in got for n in g["names"]):
+            counts["incomplete"] += 1
+            problems.append(f"{key}: not frozen, {sum(n not in got for n in g['names'])} "
+                            "file(s) not fetched: make builds it")
+            continue
+        recs = [{"name": n, "built_as": built_name(g["folder"], g["version"], n),
+                 "sha256": got[n]["sha256"], "bytes": got[n]["bytes"]} for n in g["names"]]
+        old = store.frozen.get(key)
+        if old and old.get("commit") == g["commit"] and \
+                {(f["name"], f["sha256"]) for f in old["files"]} == \
+                {(f["name"], f["sha256"]) for f in recs}:
+            # built here with the bytes served: its tools kept, marked as checked
+            counts["same"] += 1
+            old.setdefault("adopted", {"url": url, "release": cat["release"]})
+            continue
+        else:
+            counts["replaced" if old else "new"] += 1
+        store.frozen[key] = {"commit": g["commit"], "files": recs, "built_with": ADOPTED,
+                             "adopted": {"url": url, "release": cat["release"]}}
+    # each cover's wrap images, frozen with the cover's bytes as served
+    wrapped = 0
+    for n, w in covers.items():
+        parts = {"back": w["back"], "spine": w["spine_image"], "front": w["front"]}
+        if n in got and all(p in got for p in parts.values()):
+            store.derived[got[n]["sha256"]] = {
+                "color": w["color"], "built_with": ADOPTED,
+                "files": {part: got[p] for part, p in parts.items()}}
+            wrapped += 1
+    store.save()
+    differ = [n for n in sorted(got) if n in want and got[n]["sha256"] not in want[n]]
+    print(f"\n{len(differ)} file(s) on the Worker differ from the catalog of {cat['release']} "
+          "(the Worker's bytes are frozen: a published name keeps them):")
+    for n in differ:
+        print(f"  {n}: served {got[n]['sha256'][:12]}…, catalog "
+              + ", ".join(h[:12] + "…" for h in sorted(want[n])))
+    for n, err in sorted(missing.items()):
+        print(f"  {n}: not fetched ({err})")
+    for p in problems:
+        print(f"  {p}")
+    print(f"\nstore {store.dir}: {counts['new']} sign-off(s) frozen, {counts['replaced']} "
+          f"replaced by the Worker's bytes, {counts['same']} already so, "
+          f"{counts['incomplete']} incomplete; {wrapped} cover(s) with their wrap images")
+    if differ:
+        print("next `./fgb release make` will list these against the catalog: make it "
+              "once with --accept-changed-bytes (the catalog then matches the Worker)")
+    errors = [n for n, err in missing.items() if err != "HTTP 404"]
+    if errors:
+        print(f"{len(errors)} fetch(es) failed: run adopt again (it fetches only what it lacks)")
+        return 1
 
 
 def cmd_make(a):
@@ -2218,7 +2479,7 @@ def cmd_make(a):
             failed.append(s["name"])
             continue
         entries.append(e)
-    # a name two editions both give a file (stage B: the immutability guard)
+    # a name two editions both give a file
     seen = {}
     for e in entries:
         for f in e["files"]:
@@ -2230,7 +2491,7 @@ def cmd_make(a):
     # a book's Classic and Modern side by side, the Classic first
     entries.sort(key=lambda e: (e["book"], e.get("edition") == MODERN))
     # page counts, trims and cover wraps, so a site never opens the PDFs
-    for name in printfacts.add(root, entries, sha256):
+    for name in printfacts.add(root, entries, sha256, wrap=store.wrap):
         print(f"note: {name}: its size does not fit its trim: no wrap images")
     md, js = catalog(rid, entries, colophon, a.trial)
     (root / "CATALOG.md").write_text(md, encoding="utf-8")
@@ -2239,6 +2500,9 @@ def cmd_make(a):
     __import__("export").site_manifest(root)
     sums =[f"{sha256(f)}  {f.name}" for f in sorted(root.iterdir()) if f.is_file()]
     (root / "SHA256SUMS").write_text("\n".join(sums) + "\n", encoding="utf-8")
+    # a name published once keeps its bytes (the files Worker never
+    # overwrites one, and a reader's download must match SHA256SUMS)
+    guard(entries, getattr(a, "accept_changed_bytes", False))
     extra = [] if a.trial else [(REVISIONS.relative_to(REPO).as_posix(),
                                   record_release(rid, done + carried))]
     commit, new = stable_commit(rid, done, md, js, branch, extra, carried)
@@ -2268,5 +2532,5 @@ def main(a):
         except packages.PackageError as e:
             sys.exit(f"fgb: {e}")
     fn = {"status": cmd_status, "record": cmd_record, "sign": cmd_sign,
-          "make": cmd_make, "ready": cmd_ready}[a.action]
+          "make": cmd_make, "ready": cmd_ready, "adopt": cmd_adopt}[a.action]
     sys.exit(fn(a) or 0)

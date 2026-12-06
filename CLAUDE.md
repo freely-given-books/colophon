@@ -253,6 +253,25 @@ the same commit; `make --full-gates` runs it again). The catalog gives each entr
 frozen file stays in the store (only stale web pages are pruned); an index from before is migrated (its
 non-HTML files become the frozen files of their sign-off). `--rebuild` takes nothing from the store and
 replaces no frozen record; a colophon that is not a release (`--trial`) reads the store but writes nothing.
+The wrap images `printfacts` cuts from a cover PDF (`-back/-spine/-front.webp`) are frozen with the cover
+(`Store.wrap`, `derived[<cover sha256>] = {color, files: {back, spine, front}}`): cut once per cover, since a
+newer Pillow, libwebp or poppler would cut other bytes under the same name (they were byte-stable between
+runs on one machine, 2026-12-06, but nothing pins those libraries).
+
+**A published name keeps its bytes** (0.71.0; the files Worker never overwrites a name, and a reader's
+download must match `SHA256SUMS`). Before committing to `stable`, `make` compares every non-HTML file of
+the new catalog with `git show origin/stable:catalog.json` (`guard`, `changed_bytes`; no origin/stable: a
+first release, skipped; the web pages may change): a name published with other bytes fails the make,
+each listed, unless `--accept-changed-bytes`. `./fgb release adopt URL [--out DIR]` (`cmd_adopt`) fetches
+every non-HTML file of origin/stable's catalog from the public files Worker (a plain GET, no secret),
+freezes it under its `<unit>@<tag>` (a point version's print under its vN; `built_with: "adopted from
+R2"`, `adopted: {url, release}`; a record built here with the same bytes keeps its tools and is marked
+adopted; one with other bytes is replaced: the published bytes win), freezes each cover's wrap images by
+the cover's served bytes (colour from the catalog's `wrap`), and lists each name whose served bytes
+differ from the catalog. Run again, it fetches only what it lacks; an edition missing a file on the Worker
+is not frozen (make builds it). Release 2026.12.05: 445 files, 138 served with other bytes than its
+catalog (the rebuilt files of 2026.12.05 were never uploaded over the older ones), so the first release
+after adopt needs `--accept-changed-bytes` once; its catalog then matches the Worker.
 
 A whole version may follow a point version with nothing changed since (0.67.1; the editor, 2026-12-05):
 `sign` refuses an unchanged book only after a whole version, or for another point version, so a book not yet on

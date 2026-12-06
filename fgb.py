@@ -1133,8 +1133,8 @@ def main():
     p.set_defaults(fn=cmd_changes)
     p = sub.add_parser("release", help="done books and releases of them (release.py)")
     p.add_argument("action", nargs="?", default="status",
-                   choices=("status", "record", "sign", "ready", "make"))
-    p.add_argument("book", nargs="?")
+                   choices=("status", "record", "sign", "ready", "make", "adopt"))
+    p.add_argument("book", nargs="?", help="the book (adopt: the files Worker's URL)")
     p.add_argument("version", nargs="?", help="sign: the version (default: one past the last)")
     p.add_argument("--check", action="store_true",
                    help="status: run every gate on each book too (builds them)")
@@ -1148,7 +1148,8 @@ def main():
                    help="sign, ready: the book's (or print volume's) Modern English edition, "
                    "released on its own (tags <author>/<book>/modern/vN, its own Lulu "
                    "revisions)")
-    p.add_argument("--out", help="make: folder for the release (default: dist/release/)")
+    p.add_argument("--out", help="make, adopt: folder for the release and its store "
+                   "(default: dist/release/)")
     p.add_argument("--trial", action="store_true",
                    help="make: take unverified sign-offs and an unreleased colophon; "
                    "commit to stable-trial, publish nothing")
@@ -1157,6 +1158,9 @@ def main():
     p.add_argument("--full-gates", action="store_true",
                    help="make: run verify.py on every done book again (sign ran it; "
                         "make skips it by default)")
+    p.add_argument("--accept-changed-bytes", action="store_true",
+                   help="make: publish files whose names origin/stable's catalog has "
+                        "with other bytes (listed; the guard fails the make otherwise)")
     p.set_defaults(fn=lambda a: __import__("release").main(a))
     p = sub.add_parser("export", help="a release laid out for the books.freely.giving "
                        "site, with its IMPORT.md (export.py)")
