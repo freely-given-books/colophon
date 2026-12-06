@@ -2100,7 +2100,11 @@ class Store:
         d = self.derived.get(h) if self.use else None
         if d and all(map(self.intact, d["files"].values())):
             names = {}
-            for part, f in d["files"].items():
+            # in wrap_images' order (back, spine, front), not the index's
+            # sorted one, so the catalog lists them as a fresh cut does
+            order = ["back", "spine", "front"]
+            for part, f in sorted(d["files"].items(),
+                                  key=lambda x: (order + [x[0]]).index(x[0])):
                 names[part] = f"{stem}-{part}.webp"
                 place(self.dir / f["sha256"], out / names[part])
             return names, d["color"]
