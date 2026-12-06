@@ -215,6 +215,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import tomllib
 from pathlib import Path
 
@@ -1368,6 +1369,11 @@ def next_point(d, edition=CLASSIC):
     return f"{n[0]}.{(n[1] if len(n) > 1 else 0) + 1}"
 
 
+# git worktree add and remove write the repository's worktree list (and take
+# its index lock): one at a time, while editions build together (make -j)
+WORKTREES = threading.Lock()
+
+
 @contextlib.contextmanager
 def tag_tree(tag):
     """The book as it was at a sign-off: a checkout of the tag in a temporary
@@ -1376,7 +1382,8 @@ def tag_tree(tag):
     book = Path("books") / tag_book(tag)
     with tempfile.TemporaryDirectory(prefix="fgb-signed-") as tmp:
         wt = Path(tmp) / "repo"
-        git("worktree", "add", "-q", "--detach", str(wt), tag)
+        with WORKTREES:
+            git("worktree", "add", "-q", "--detach", str(wt), tag)
         try:
             typ = git("-C", str(wt), "grep", "-h", "-o", "-E", packages.IMPORT_RE,
                       "--", "books/*.typ", check=False).stdout
@@ -1386,7 +1393,8 @@ def tag_tree(tag):
             bk.epoch = commit_time(tag)
             yield bk, wt
         finally:
-            git("worktree", "remove", "--force", str(wt), check=False)
+            with WORKTREES:
+                git("worktree", "remove", "--force", str(wt), check=False)
 
 
 def build_tagged(bk, wt, outdir, epub=False, edition=None):
@@ -1900,13 +1908,20 @@ def web_key(s, fingerprint=None):
 
 
 def place(src, dest):
-    """dest as a copy of src: a hard link where the file system allows."""
-    if dest.exists():
-        dest.unlink()
+    """dest as a copy of src: a hard link where the file system allows. Put
+    in at once (a link under another name, then renamed over dest), so two
+    editions placing one name together (make -j) leave one whole file."""
     try:
-        os.link(src, dest)
+        if os.path.samefile(src, dest):
+            return
     except OSError:
-        shutil.copy2(src, dest)
+        pass
+    part = dest.with_name(f".{dest.name}.{os.getpid()}-{threading.get_ident()}.part")
+    try:
+        os.link(src, part)
+    except OSError:
+        shutil.copy2(src, part)
+    os.replace(part, dest)
 
 
 def built_name(folder, version, name):
@@ -1927,6 +1942,10 @@ class Store:
         keeps nothing in it (a colophon that is not a release)."""
         self.dir = out / ".built"
         self.use, self.write = use, write
+        # editions are made several at a time (make -j): whatever writes the
+        # index or the store's files (freeze, keep_pages, set_entry, put,
+        # wrap, save) holds this lock; reading a record needs none
+        self.lock = threading.RLock()
         p = self.dir / "index.json"
         raw = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
         if "frozen" in raw or "web" in raw:
@@ -2001,26 +2020,26 @@ class Store:
         or None when the store is not written."""
         if not self.write:
             return None
-        files = list(dict.fromkeys(files))
+        files = [(p, name, sha256(p)) for p, name in dict.fromkeys(files)]
         key = f"{unit}@{tag}"
-        old = self.frozen.get(key)
-        if old and old["commit"] == commit and old["files"] and all(map(self.intact, old["files"])):
-            new = {(n, sha256(p)) for p, n in files}
-            if new != {(f["name"], f["sha256"]) for f in old["files"]}:
-                print(f"  warning: {tag} built other bytes than those frozen at its "
-                      "sign-off; the frozen ones are kept")
-            return old
-        self.dir.mkdir(parents=True, exist_ok=True)
-        recs = []
-        for p, name in files:
-            h = sha256(p)
-            if not (self.dir / h).exists():
-                place(p, self.dir / h)
-            recs.append({"name": name, "built_as": p.name, "sha256": h,
-                         "bytes": p.stat().st_size})
-        self.frozen[key] = {"commit": commit, "files": recs, "built_with": built_with}
-        self.save()
-        return self.frozen[key]
+        with self.lock:
+            old = self.frozen.get(key)
+            if old and old["commit"] == commit and old["files"] and \
+                    all(map(self.intact, old["files"])):
+                if {(n, h) for _, n, h in files} != {(f["name"], f["sha256"]) for f in old["files"]}:
+                    print(f"  warning: {tag} built other bytes than those frozen at its "
+                          "sign-off; the frozen ones are kept")
+                return old
+            self.dir.mkdir(parents=True, exist_ok=True)
+            recs = []
+            for p, name, h in files:
+                if not (self.dir / h).exists():
+                    place(p, self.dir / h)
+                recs.append({"name": name, "built_as": p.name, "sha256": h,
+                             "bytes": p.stat().st_size})
+            self.frozen[key] = {"commit": commit, "files": recs, "built_with": built_with}
+            self.save()
+            return self.frozen[key]
 
     def stage(self, recs, where):
         """Frozen files linked into where under the names they were built as."""
@@ -2044,23 +2063,31 @@ class Store:
         """Keep an edition's web pages, [(path, release name)], and its entry."""
         if not self.write:
             return
-        self.dir.mkdir(parents=True, exist_ok=True)
-        recs = []
-        for p, name in files:
-            h = sha256(p)
-            if not (self.dir / h).exists():
-                place(p, self.dir / h)
-            recs.append({"name": name, "sha256": h, "bytes": p.stat().st_size})
-        self.web[unit] = {"key": key, "files": recs,
-                          "entry": json.loads(json.dumps(entry)) if entry else None}
-        self.save()
+        files = [(p, name, sha256(p)) for p, name in files]
+        with self.lock:
+            self.dir.mkdir(parents=True, exist_ok=True)
+            recs = []
+            for p, name, h in files:
+                if not (self.dir / h).exists():
+                    place(p, self.dir / h)
+                recs.append({"name": name, "sha256": h, "bytes": p.stat().st_size})
+            self.web[unit] = {"key": key, "files": recs,
+                              "entry": json.loads(json.dumps(entry)) if entry else None}
+            self.save()
+
+    def set_entry(self, unit, entry):
+        """The catalog entry kept with an edition's stored web pages."""
+        with self.lock:
+            self.web[unit]["entry"] = json.loads(json.dumps(entry))
+            self.save()
 
     def put(self, p):
         """A file into the store under its sha256: its record (no name)."""
         h = sha256(p)
-        self.dir.mkdir(parents=True, exist_ok=True)
-        if not (self.dir / h).exists():
-            place(p, self.dir / h)
+        with self.lock:
+            self.dir.mkdir(parents=True, exist_ok=True)
+            if not (self.dir / h).exists():
+                place(p, self.dir / h)
         return {"sha256": h, "bytes": p.stat().st_size}
 
     def wrap(self, cover, W, H, tw, th, spine, out):
@@ -2073,29 +2100,39 @@ class Store:
         d = self.derived.get(h) if self.use else None
         if d and all(map(self.intact, d["files"].values())):
             names = {}
-            for part, f in d["files"].items():
+            # in wrap_images' order (back, spine, front), not the index's
+            # sorted one, so the catalog lists them as a fresh cut does
+            order = ["back", "spine", "front"]
+            for part, f in sorted(d["files"].items(),
+                                  key=lambda x: (order + [x[0]]).index(x[0])):
                 names[part] = f"{stem}-{part}.webp"
                 place(self.dir / f["sha256"], out / names[part])
             return names, d["color"]
         names, colour = printfacts.wrap_images(cover, W, H, tw, th, spine, out)
         if self.write and not (d and all(map(self.intact, d["files"].values()))):
-            self.derived[h] = {"color": colour, "built_with": fgb.git_state(fgb.HERE),
-                               "files": {part: self.put(out / n) for part, n in names.items()}}
-            self.save()
+            with self.lock:
+                self.derived[h] = {"color": colour, "built_with": fgb.git_state(fgb.HERE),
+                                   "files": {part: self.put(out / n) for part, n in names.items()}}
+                self.save()
         return names, colour
 
     def save(self):
         if not self.write or not self.dir.exists():
             return
-        (self.dir / "index.json").write_text(
-            json.dumps(self.index, indent=1, sort_keys=True) + "\n", encoding="utf-8")
-        # every frozen file, and each edition's newest web pages
-        live = {f["sha256"] for r in self.frozen.values() for f in r["files"]}
-        live |= {f["sha256"] for r in self.web.values() for f in r["files"]}
-        live |= {f["sha256"] for r in self.derived.values() for f in r["files"].values()}
-        for p in self.dir.iterdir():
-            if p.is_file() and p.name != "index.json" and p.name not in live:
-                p.unlink()
+        with self.lock:
+            idx = self.dir / "index.json"
+            part = idx.with_name("index.json.part")
+            part.write_text(json.dumps(self.index, indent=1, sort_keys=True) + "\n",
+                            encoding="utf-8")
+            part.replace(idx)
+            # every frozen file, and each edition's newest web pages
+            live = {f["sha256"] for r in self.frozen.values() for f in r["files"]}
+            live |= {f["sha256"] for r in self.web.values() for f in r["files"]}
+            live |= {f["sha256"] for r in self.derived.values() for f in r["files"].values()}
+            for p in self.dir.iterdir():
+                if p.is_file() and p.name not in live and \
+                        p.name not in ("index.json", "index.json.part"):
+                    p.unlink()
 
 
 def namer(d, version):
@@ -2210,8 +2247,7 @@ def make_edition(s, a, store, root, built_with, carried=False):
                 store.keep_pages(s["unit"], wkey, [(f, name(f)) for f in html],
                                  {k: v for k, v in e.items() if k != "files"})
             elif not pages.get("entry"):
-                store.web[s["unit"]]["entry"] = {k: v for k, v in e.items() if k != "files"}
-                store.save()
+                store.set_entry(s["unit"], {k: v for k, v in e.items() if k != "files"})
     return e
 
 
@@ -2427,6 +2463,70 @@ def cmd_adopt(a):
         return 1
 
 
+class ThreadOut:
+    """sys.stdout (or stderr) while editions are made together: a thread's
+    writes go to its own buffer while it has one, so each edition's lines
+    are shown whole, in the list's order, not interleaved."""
+
+    def __init__(self, real):
+        self.real, self.local = real, threading.local()
+
+    def write(self, text):
+        return (getattr(self.local, "buf", None) or self.real).write(text)
+
+    def flush(self):
+        if getattr(self.local, "buf", None) is None:
+            self.real.flush()
+
+    def __getattr__(self, name):
+        return getattr(self.real, name)
+
+
+def default_jobs():
+    """Editions made at a time by default: half the CPUs (each runs Typst,
+    which is itself parallel, and an epubcheck JVM)."""
+    return max(1, (os.cpu_count() or 2) // 2)
+
+
+def run_ordered(fn, items, jobs):
+    """fn(item) for each item, jobs at a time, in threads: each result in
+    the items' order, the output fn printed for it shown whole just before
+    (jobs=1: one after another in this thread, as printed). An exception
+    other than SystemExit stops the rest (those not started never start)
+    and is raised after the output of the item it came from."""
+    if jobs <= 1 or len(items) <= 1:
+        for x in items:
+            yield fn(x)
+        return
+    import concurrent.futures as cf
+    import io
+    real = sys.stdout, sys.stderr
+    out, err = ThreadOut(real[0]), ThreadOut(real[1])
+
+    def one(x):
+        buf = out.local.buf = err.local.buf = io.StringIO()
+        try:
+            return fn(x), buf.getvalue(), None
+        except BaseException as e:      # noqa: BLE001 (raised again in order)
+            return None, buf.getvalue(), e
+        finally:
+            out.local.buf = err.local.buf = None
+
+    sys.stdout, sys.stderr = out, err
+    ex = cf.ThreadPoolExecutor(min(jobs, len(items)), thread_name_prefix="fgb-make")
+    try:
+        for f in [ex.submit(one, x) for x in items]:
+            result, text, e = f.result()
+            real[0].write(text)
+            real[0].flush()
+            if e is not None:
+                raise e
+            yield result
+    finally:
+        ex.shutdown(wait=True, cancel_futures=True)
+        sys.stdout, sys.stderr = real
+
+
 def cmd_make(a):
     if not shutil.which("epubcheck"):
         sys.exit("a release needs epubcheck installed")
@@ -2467,18 +2567,40 @@ def cmd_make(a):
     store = Store(root.parent, use=not getattr(a, "rebuild", False),
                   write=bool(colophon_release()))
     built_with = {"colophon": colophon, "typst": typst_version()}
-    for s in done + carried:
+
+    parts = root / ".parts"
+
+    def one(job):
+        """An edition made into its own folder under parts (moved into root
+        in the list's order, below: a name two editions give ends as the
+        later one's, whatever finished first); its entry, or None."""
+        i, s = job
         how = " (carried, from its tag)" if s in carried else ""
         print(f"\n== {s['name']} {s['tag']['version']}{how}")
+        mine = parts / str(i)
+        mine.mkdir(parents=True)
         try:
-            e = make_edition(s, a, store, root, built_with, carried=s in carried)
+            return make_edition(s, a, store, mine, built_with, carried=s in carried)
         except SystemExit as err:
             print(f"  failed to build: {err}")
-            e = None
+            return None
+
+    # editions are made several at a time (-j; threads: the work is Typst,
+    # Java and Python subprocesses), each one's output shown whole and its
+    # result taken in the list's order, so the release is the same for any -j
+    todo = done + carried
+    jobs = max(1, min(getattr(a, "jobs", None) or default_jobs(), len(todo)))
+    if jobs > 1:
+        print(f"\nmaking {len(todo)} edition(s), {jobs} at a time ...", flush=True)
+    for i, e in enumerate(run_ordered(one, list(enumerate(todo)), jobs)):
+        s = todo[i]
         if e is None:
             failed.append(s["name"])
             continue
         entries.append(e)
+        for f in sorted((parts / str(i)).iterdir()):
+            os.replace(f, root / f.name)
+    shutil.rmtree(parts, ignore_errors=True)
     # a name two editions both give a file
     seen = {}
     for e in entries:
