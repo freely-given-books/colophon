@@ -230,6 +230,13 @@ def out(*args):
     return git(*args).stdout.strip()
 
 
+def commit_time(rev):
+    """A commit's time (seconds since 1970): the epoch a build of the book
+    as it was there stamps (fgb.Book.epoch), so that commit always builds the
+    same bytes, whenever and wherever it is built."""
+    return int(out("log", "-1", "--format=%ct", rev))
+
+
 # -- books and their sign-off ------------------------------------------------
 
 def slug(d):
@@ -821,12 +828,15 @@ def gate_builds(bk, outdir, edition=None):
     return files, problems
 
 
-def run_gates(s, outdir, log=print, trial=False):
+def run_gates(s, outdir, log=print, trial=False, epoch=None):
     """Every gate on one edition of a book; (built files, {gate: [problems]}).
     A print volume's: record, clean and print (it has no TEI or ebook of its
     own), each of its editions on its own print files. A Modern English edition's: record, clean, print and epub, on its
-    own files and build (verify and report are the TEI's: the Classic's)."""
+    own files and build (verify and report are the TEI's: the Classic's).
+    epoch: the time the builds stamp (the commit's, commit_time), or None."""
     d = s["dir"]
+    bk = fgb.Book(d)
+    bk.epoch = epoch
     modern = s.get("edition") == MODERN
     res = {"record": gate_record(s, trial), "site": gate_site(s), "clean": []}
     # the TEIs: the book's, or a one-book volume's books'
@@ -842,7 +852,7 @@ def run_gates(s, outdir, log=print, trial=False):
         log("  building ...")
         problems = []
         try:
-            files = fgb.build_pdf(fgb.Book(d), outdir, covers=True, problems=problems,
+            files = fgb.build_pdf(bk, outdir, covers=True, problems=problems,
                                   edition=s.get("build"))
         except SystemExit as e:
             files, problems = [], [f"print build failed: {e}"]
@@ -855,7 +865,7 @@ def run_gates(s, outdir, log=print, trial=False):
         log("  verify.py ...")
         res["verify"] = [who(t) + p for t in texts for p in gate_verify(t)]
     log("  building ...")
-    files, built = gate_builds(fgb.Book(d), outdir, s.get("build"))
+    files, built = gate_builds(bk, outdir, s.get("build"))
     res["print"] = [p for p in built if "EPUB" not in p]
     # footnotes set a page from their marker (a Typst limitation, not a Lulu
     # rule) that the editor has accepted, each by its message, in RELEASE.toml
@@ -1350,6 +1360,7 @@ def build_at(tag, outdir, epub=False, then=None, edition=None):
             for m in sorted(set(typ.split())):
                 packages.ensure(*m[len("@local/"):].split(":"))
             bk = fgb.Book(wt / book)
+            bk.epoch = commit_time(tag)
             files = fgb.build_pdf(bk, outdir, covers=True, root=wt, edition=edition)
             if epub and (not bk.volume or bk.one_book):
                 files += fgb.build_epub(bk, outdir, root=wt, edition=edition)
@@ -1427,7 +1438,8 @@ def cmd_sign(a):
     print(f"{s['name']}: the gates before signing off {tag}")
     with tempfile.TemporaryDirectory(prefix="fgb-release-") as tmp:
         (Path(tmp) / "now").mkdir()
-        files, res = run_gates(s, Path(tmp) / "now")
+        # the tag goes on HEAD: its builds stamp HEAD's time, as a release's will
+        files, res = run_gates(s, Path(tmp) / "now", epoch=commit_time("HEAD"))
         show_gates(res)
         if any(v for k, v in res.items() if not k.startswith("_")):
             sys.exit("not signed off: fix what failed above first")
@@ -1860,7 +1872,8 @@ def cmd_make(a):
             entries.append(e)
             continue
         with tempfile.TemporaryDirectory(prefix="fgb-release-") as tmp:
-            built, res = run_gates(s, Path(tmp), trial=a.trial)
+            epoch = commit_time(s["tag"]["commit"])
+            built, res = run_gates(s, Path(tmp), trial=a.trial, epoch=epoch)
             show_gates(res)
             if any(v for k, v in res.items() if not k.startswith("_")):
                 failed.append(s["name"])
@@ -1879,7 +1892,9 @@ def cmd_make(a):
                                         else printed, Path(f))
             # the reader and the comparison page, linking to the downloads by
             # the names they have in the release
-            built += fgb.build_web(fgb.Book(d), Path(tmp), built, link=name)
+            bk = fgb.Book(d)
+            bk.epoch = epoch
+            built += fgb.build_web(bk, Path(tmp), built, link=name)
             files = []
             for f in built:
                 dest = root / name(f)
