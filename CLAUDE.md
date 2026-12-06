@@ -233,16 +233,45 @@ Checked 2026-12-06: two builds of a book, a print volume, a Modern edition and
 `build_at` from a tag (each in its own temporary worktree) match sha256 for
 sha256 (`tests/test_deterministic.py`). A working `./fgb build` sets no epoch.
 
-`make` builds only what changed (0.64.0, the editor, 2026-11-24): it keeps each
-edition's built files in `<out>/.built/` (`dist/release/.built/`: each file once,
-named by its sha256, hard-linked from the release folders, and `index.json`). An
-edition whose sign-off tag and commit, colophon release and `typst --version` are
-those of its last build is not built again; its files are linked into the new
-release after its record and clean gates (`release.Store`, `release.reuse`). So a
-release after one book's re-sign builds that book (all 37 editions: 502 s to 46 s),
-and an unchanged book keeps its bytes from release to release. A changed book, one
-whose stored files are missing or damaged, a colophon that is not at a release tag,
-or `--rebuild` builds as before. Deleting `.built/` is safe: the next make builds all.
+**Frozen downloads** (the plan of 2026-12-06; before, 0.64.0, `make` kept each edition's last build
+under its sign-off, colophon and Typst, so every colophon release rebuilt all 48 editions): a signed vN's
+print PDFs, covers, EPUBs and front images are built once and never again. `sign` copies the build its gates
+passed to `dist/release/.built/pending/` and freezes it once `git tag` succeeds (deletes it otherwise; with
+a released colophon only); `make` takes an edition's downloads from the store (`<out>/.built/`: each file
+once under its sha256, hard-linked from the release folders, and `index.json`), or builds them with the
+gates and freezes them. Their key is the sign-off alone (`download_key`: tag and commit), so a colophon
+release builds none of them. `index.json`: `frozen["<unit>@<tag>"] = {commit, files: [{name, built_as,
+sha256, bytes}], built_with: {colophon, typst}}` (`built_as` the build's name, by which `fgb.build_web`
+finds the EPUB and PDF; `name` the release name) and `web[unit] = {key, files, entry}`. The reader,
+comparison and parallel pages follow the tools: `web_key` is the sign-off and a sha256 over
+`epub_reader.py`, `tei_review.py`, `parallel.py` and every colophon module they import (found with `ast`);
+when it changes they are built again over the frozen files staged under their `built_as` names (a
+carried edition in a checkout of its tag, `tag_tree`). A point version's record holds its EPUBs and
+`-front.png`; its print comes from its vN's record (`print_at` and a freeze only when missing). A done
+edition still passes its record, site, clean and report gates; `make` skips `verify.py` (`sign` ran it on
+the same commit; `make --full-gates` runs it again). The catalog gives each entry `built_with`. Every
+frozen file stays in the store (only stale web pages are pruned); an index from before is migrated (its
+non-HTML files become the frozen files of their sign-off). `--rebuild` takes nothing from the store and
+replaces no frozen record; a colophon that is not a release (`--trial`) reads the store but writes nothing.
+The wrap images `printfacts` cuts from a cover PDF (`-back/-spine/-front.webp`) are frozen with the cover
+(`Store.wrap`, `derived[<cover sha256>] = {color, files: {back, spine, front}}`): cut once per cover, since a
+newer Pillow, libwebp or poppler would cut other bytes under the same name (they were byte-stable between
+runs on one machine, 2026-12-06, but nothing pins those libraries).
+
+**A published name keeps its bytes** (0.71.0; the files Worker never overwrites a name, and a reader's
+download must match `SHA256SUMS`). Before committing to `stable`, `make` compares every non-HTML file of
+the new catalog with `git show origin/stable:catalog.json` (`guard`, `changed_bytes`; no origin/stable: a
+first release, skipped; the web pages may change): a name published with other bytes fails the make,
+each listed, unless `--accept-changed-bytes`. `./fgb release adopt URL [--out DIR]` (`cmd_adopt`) fetches
+every non-HTML file of origin/stable's catalog from the public files Worker (a plain GET, no secret),
+freezes it under its `<unit>@<tag>` (a point version's print under its vN; `built_with: "adopted from
+R2"`, `adopted: {url, release}`; a record built here with the same bytes keeps its tools and is marked
+adopted; one with other bytes is replaced: the published bytes win), freezes each cover's wrap images by
+the cover's served bytes (colour from the catalog's `wrap`), and lists each name whose served bytes
+differ from the catalog. Run again, it fetches only what it lacks; an edition missing a file on the Worker
+is not frozen (make builds it). Release 2026.12.05: 445 files, 138 served with other bytes than its
+catalog (the rebuilt files of 2026.12.05 were never uploaded over the older ones), so the first release
+after adopt needs `--accept-changed-bytes` once; its catalog then matches the Worker.
 
 A whole version may follow a point version with nothing changed since (0.67.1; the editor, 2026-12-05):
 `sign` refuses an unchanged book only after a whole version, or for another point version, so a book not yet on

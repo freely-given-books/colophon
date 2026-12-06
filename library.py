@@ -21,7 +21,9 @@ def find():
     env = os.environ.get("FGB_LIBRARY")
     if env:
         return Path(env).resolve()
-    if (HERE.parent / "books").is_dir():
+    # the submodule's own folder (not just any books/ beside a colophon
+    # checked out elsewhere, such as a worktree next to the books repository)
+    if (HERE.parent / "books").is_dir() and (HERE.parent / "colophon").resolve() == HERE:
         return HERE.parent
     cwd = Path.cwd().resolve()
     for d in (cwd, *cwd.parents):
