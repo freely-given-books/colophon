@@ -50,9 +50,14 @@ again. Books move on one at a time; none drops out of a release for it.
                                  the done books. Nothing is pushed. --trial
                                  takes unverified tags and a colophon that
                                  is not a release, and commits to
-                                 `stable-trial` instead
+                                 `stable-trial` instead. Downloads come
+                                 frozen from dist/release/.built (built
+                                 once, at sign-off or the first make);
+                                 --full-gates runs verify.py again,
+                                 --rebuild builds every book
 
-The gates, every one of which a done book must pass:
+The gates, every one of which a done book must pass (make, after sign-off,
+skips verify, and print and epub where the downloads are frozen):
 
   record    RELEASE.toml lists the sources, and their checksums match
   clean     nothing uncommitted in the book's folder
@@ -1978,6 +1983,7 @@ class Store:
         or None when the store is not written."""
         if not self.write:
             return None
+        files = list(dict.fromkeys(files))
         key = f"{unit}@{tag}"
         old = self.frozen.get(key)
         if old and old["commit"] == commit and old["files"] and all(map(self.intact, old["files"])):
@@ -2003,8 +2009,10 @@ class Store:
         where.mkdir(parents=True, exist_ok=True)
         paths = []
         for f in recs:
-            place(self.dir / f["sha256"], where / f["built_as"])
-            paths.append(where / f["built_as"])
+            p = where / f["built_as"]
+            if p not in paths:
+                place(self.dir / f["sha256"], p)
+                paths.append(p)
         return paths
 
     def pages(self, unit, key):
@@ -2061,7 +2069,7 @@ def point_print(store, s, tmp, name, built_with):
         files = store.stage(r["files"], tmp / "print")
     else:
         print(f"  the print at {ptag.rsplit('/', 1)[-1]} ...")
-        files = print_at(ptag, tmp / "print", s["build"])
+        files = list(dict.fromkeys(print_at(ptag, tmp / "print", s["build"])))
         r = store.freeze(s["unit"], ptag, pcommit, [(f, name(f)) for f in files], built_with)
     return [f for f in files if not keeps_epub_build(f)], (r or {}).get("built_with", built_with)
 
@@ -2107,12 +2115,17 @@ def make_edition(s, a, store, root, built_with, carried=False):
                 if carried:
                     print("  building from its tag ...")
                     built = build_tagged(bk, wt, tmp / "built", epub=True, edition=s["build"])
+                # one file the print and the EPUB build both list (-front.png) once
+                built = list(dict.fromkeys(built))
                 if point:
                     built = [f for f in built if keeps_epub_build(f)]
                 r = store.freeze(s["unit"], t["tag"], t["commit"],
                                  [(f, name(f)) for f in built], built_with)
                 files, with_ = built, (r or {}).get("built_with", built_with)
             if point:
+                # its -front.png from its own EPUB build only (2026.12.05 listed
+                # the-death-of-death-v3-cover-front.png three times: twice from
+                # the v3.1 build, once from v3's print, with other bytes)
                 pfiles, pwith = point_print(store, s, tmp, name, built_with)
                 files = files + pfiles
                 with_ = dict(with_, print=pwith)
