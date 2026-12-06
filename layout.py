@@ -50,6 +50,7 @@ check() lists text that no part covers, so nothing vanishes silently.
 
 import re
 import runpy
+import threading
 from pathlib import Path
 
 from lxml import etree
@@ -62,10 +63,22 @@ def local(el):
     return etree.QName(el).localname if isinstance(el.tag, str) else None
 
 
+# runpy.run_path swaps sys.argv[0] and a sys.modules entry while it runs a
+# file (and fails if two runs overlap): a release builds several editions at a
+# time (release.py make -j), so every run of a book's settings takes this lock
+RUNPY = threading.RLock()
+
+
+def run_path(path):
+    """runpy.run_path(path), one at a time across threads."""
+    with RUNPY:
+        return runpy.run_path(str(path))
+
+
 def settings(src_path):
     """The book's editorial.py (next to the TCP or TEI file), as a dict."""
     ed = Path(src_path).parent / "editorial.py"
-    return runpy.run_path(str(ed)) if ed.exists() else {}
+    return run_path(ed) if ed.exists() else {}
 
 
 def book_layout(root, cfg):

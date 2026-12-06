@@ -127,13 +127,14 @@ have no release of their own (release.py).
 import argparse
 import os
 import re
-import runpy
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
+import layout
 import library
 import packages
 import sources
@@ -202,7 +203,7 @@ class Book:
         self.report = self.src / "review-report.md"
         ed = self.src / "editorial.py"
         sys.path.insert(0, str(HERE))
-        self.cfg = runpy.run_path(str(ed)) if ed.exists() else {}
+        self.cfg = layout.run_path(ed) if ed.exists() else {}
         # a print volume: its volume.toml gives what editorial.py would
         self.volume = None
         if (path / VOLUME).exists():
@@ -738,6 +739,20 @@ def cover_inputs(geometry):
             "--input", f"trim-height={h}"]
 
 
+# a cover's ground pass writes beside the cover, in the book's folder: a
+# release building several editions at a time (release.py make -j) renders
+# each cover file's ground one at a time (a Classic and its Modern can share
+# one cover)
+_GROUNDS = threading.Lock()
+_GROUND = {}
+
+
+def ground_lock(cover):
+    """The lock for one cover file's ground pass."""
+    with _GROUNDS:
+        return _GROUND.setdefault(Path(cover).resolve(), threading.Lock())
+
+
 def cover_ground(bk, cover, extra, root=REPO):
     """A plate cover's grounds and plate as one opaque picture, for the cover
     to lay under its type (scripts/plate_cover.typ: Lulu's prepress flattens
@@ -749,25 +764,27 @@ def cover_ground(bk, cover, extra, root=REPO):
     if "plate-cover(" not in src or not re.search(r"^\s*plate:", src, re.M):
         return []
     img = cover.with_name(f".{cover.stem}-ground.png")
-    raw = img.with_suffix(".raw.png")
     print(f"typst: {cover.relative_to(root)} (ground, 300 ppi)")
-    run("typst", "compile", "--root", root, *extra, "--input", "layer=ground",
-        "--format", "png", "--ppi", "300", cover, raw, cwd=bk.dir, env=bk.env())
-    new = img.with_suffix(".new.png")
-    run("magick", raw, "-alpha", "remove", "-alpha", "off", "-type", "TrueColor", new,
-        env=bk.env())
-    raw.unlink()
-    # keep the file as it is when the picture is the same: magick stamps each PNG it
-    # writes with the time, and a ground committed in a book's folder (A Divine
-    # Cordial's) would otherwise show as changed after every build and fail the
-    # release's clean gate on a signed book
-    same = img.exists() and subprocess.run(
-        ["magick", "compare", "-metric", "AE", img, new, "null:"],
-        capture_output=True, text=True).stderr.strip().split(" ")[0] in ("0", "0.0")
-    if same:
-        new.unlink()
-    else:
-        new.replace(img)
+    with ground_lock(cover), tempfile.TemporaryDirectory(prefix="fgb-ground-") as tmp:
+        # the passes' own files outside the book's folder (a release's clean
+        # gate on another edition of the book may be looking at it meanwhile)
+        raw, new = Path(tmp) / "raw.png", Path(tmp) / "new.png"
+        run("typst", "compile", "--root", root, *extra, "--input", "layer=ground",
+            "--format", "png", "--ppi", "300", cover, raw, cwd=bk.dir, env=bk.env())
+        run("magick", raw, "-alpha", "remove", "-alpha", "off", "-type", "TrueColor", new,
+            env=bk.env())
+        # keep the file as it is when the picture is the same: magick stamps each PNG it
+        # writes with the time, and a ground committed in a book's folder (A Divine
+        # Cordial's) would otherwise show as changed after every build and fail the
+        # release's clean gate on a signed book
+        same = img.exists() and subprocess.run(
+            ["magick", "compare", "-metric", "AE", img, new, "null:"],
+            capture_output=True, text=True).stderr.strip().split(" ")[0] in ("0", "0.0")
+        if not same:
+            # in at once, under a name the books' .gitignore keeps out of git status
+            part = img.with_name(f".{cover.stem}-{os.getpid()}-{threading.get_ident()}-ground.png")
+            shutil.copyfile(new, part)
+            part.replace(img)
     return ["--input", "background=/" + img.resolve().relative_to(Path(root).resolve()).as_posix()]
 
 
@@ -1155,6 +1172,8 @@ def main():
                    "commit to stable-trial, publish nothing")
     p.add_argument("--rebuild", action="store_true",
                    help="make: build every book, none from dist/release/.built")
+    p.add_argument("-j", "--jobs", type=int, default=None,
+                   help="make: editions made at a time (default: half the CPUs)")
     p.add_argument("--full-gates", action="store_true",
                    help="make: run verify.py on every done book again (sign ran it; "
                         "make skips it by default)")
