@@ -178,6 +178,21 @@ def find_book(name, volumes_too=False):
 
 
 class Book:
+    # the time the build is of (seconds since 1970, UTC), or None: a release
+    # sets it to its commit's time, so every tool that stamps a time (Typst's
+    # PDF dates, the EPUB's dcterms:modified) stamps that one and the same
+    # commit builds byte for byte the same files (SOURCE_DATE_EPOCH)
+    epoch = None
+
+    def env(self):
+        """The environment for the tools a build of this book runs: this
+        process's, with SOURCE_DATE_EPOCH when an epoch is set. Given to each
+        run, never set in os.environ, so builds of books at different commits
+        can share a process."""
+        if self.epoch is None:
+            return None
+        return {**os.environ, "SOURCE_DATE_EPOCH": str(int(self.epoch))}
+
     def __init__(self, path):
         self.dir = path
         self.src = path / "source"
@@ -253,8 +268,9 @@ class Book:
         return list((self.volume or {}).get("books", []))
 
 
-def run(*args, cwd=None, quiet=False):
-    r = subprocess.run([str(a) for a in args], cwd=cwd, capture_output=True, text=True)
+def run(*args, cwd=None, quiet=False, env=None):
+    r = subprocess.run([str(a) for a in args], cwd=cwd, capture_output=True, text=True,
+                       env=env)
     if r.returncode:
         sys.stderr.write(r.stdout + r.stderr)
         sys.exit(f"failed: {' '.join(str(a) for a in args[:3])} ...")
@@ -537,7 +553,7 @@ def render_front(bk, cover, outdir, extra=(), root=REPO):
     img = outdir / (cover.stem + "-front.png")
     print(f"typst: {cover.relative_to(root)} (front panel)")
     run("typst", "compile", "--root", root, "--input", "front-only=true", *extra,
-        "--format", "png", "--ppi", "150", cover, img, cwd=bk.dir)
+        "--format", "png", "--ppi", "150", cover, img, cwd=bk.dir, env=bk.env())
     return img
 
 
@@ -600,7 +616,7 @@ def build_web(bk, outdir, built, link=lambda name: name):
         args = [PY, HERE / "epub_reader.py", epub, reader, "--epub-link", link(epub.name)]
         if pdf is not None:
             args += ["--pdf", link(pdf.name)]
-        run(*args, quiet=True)
+        run(*args, quiet=True, env=bk.env())
         outs.append(reader)
     for v in vols:
         epub = names.get((v or e).get("file", bk.dir.name + ".epub"))
@@ -614,7 +630,7 @@ def build_web(bk, outdir, built, link=lambda name: name):
                 "--epub-link", link(epub.name)]
         if pdf is not None:
             args += ["--pdf", link(pdf.name)]
-        run(*args, quiet=True)
+        run(*args, quiet=True, env=bk.env())
         title = (v or {}).get("title") or e.get("title", bk.dir.name)
         extra = (["--only", v["files"][0]] if v else
                  [x for f in side.get("before", []) for x in ("--before", bk.dir / f)] +
@@ -627,13 +643,13 @@ def build_web(bk, outdir, built, link=lambda name: name):
         else:
             teis = [bk.tei]
         run(PY, HERE / "tei_review.py", *teis, compare, "--public", "--title", title,
-            "--reader", link(reader.name), *extra, cwd=bk.dir, quiet=True)
+            "--reader", link(reader.name), *extra, cwd=bk.dir, quiet=True, env=bk.env())
         outs += [reader, compare]
         if v and (bk.dir / "parallel" / "sources.json").exists():
             # the author's own Latin and French beside the English (parallel.py)
             par = outdir / f"{stem}-parallel.html"
             run(PY, HERE / "parallel.py", bk.dir, v["files"][0].rstrip("/"), par, "--title", title,
-                "--reader", link(reader.name), quiet=True)
+                "--reader", link(reader.name), quiet=True, env=bk.env())
             outs.append(par)
     return outs
 
@@ -677,7 +693,7 @@ def build_one_epub(bk, outdir, e, root=REPO):
                 args += ["--chapters", m.dir / e["chapters"]]
     elif e.get("chapters"):
         args += ["--chapters", bk.dir / e["chapters"]]
-    run(*args, cwd=bk.dir)
+    run(*args, cwd=bk.dir, env=bk.env())
     if shutil.which("epubcheck"):
         r = subprocess.run(["epubcheck", str(out)], capture_output=True, text=True)
         line = next((l for l in (r.stdout + r.stderr).splitlines() if l.startswith("Messages")), "")
@@ -736,9 +752,10 @@ def cover_ground(bk, cover, extra, root=REPO):
     raw = img.with_suffix(".raw.png")
     print(f"typst: {cover.relative_to(root)} (ground, 300 ppi)")
     run("typst", "compile", "--root", root, *extra, "--input", "layer=ground",
-        "--format", "png", "--ppi", "300", cover, raw, cwd=bk.dir)
+        "--format", "png", "--ppi", "300", cover, raw, cwd=bk.dir, env=bk.env())
     new = img.with_suffix(".new.png")
-    run("magick", raw, "-alpha", "remove", "-alpha", "off", "-type", "TrueColor", new)
+    run("magick", raw, "-alpha", "remove", "-alpha", "off", "-type", "TrueColor", new,
+        env=bk.env())
     raw.unlink()
     # keep the file as it is when the picture is the same: magick stamps each PNG it
     # writes with the time, and a ground committed in a book's folder (A Divine
@@ -825,7 +842,7 @@ def build_pdf(bk, outdir, covers=False, problems=None, root=REPO, volumes=None,
             grounds[f] = cover_ground(bk, src, extra, root)
             extra += grounds[f]
         # --root: covers import the shared design from scripts/
-        run("typst", "compile", "--root", root, *extra, src, out, cwd=bk.dir)
+        run("typst", "compile", "--root", root, *extra, src, out, cwd=bk.dir, env=bk.env())
         outs.append(out)
         if f in files:
             found = lulu_check(out)

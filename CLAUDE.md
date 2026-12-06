@@ -220,9 +220,18 @@ every done book into `dist/release/<date>/` with `CATALOG.md`,
 `catalog.json` and `SHA256SUMS`, and commits the repository less every
 other book folder (and its submodules) to the local `stable` branch; it
 refuses a colophon that is not at a release tag (`--trial` takes it, and
-unverified tags, into `stable-trial`). It pushes nothing. Two builds of a
-book have the same text but not the same bytes yet: the PDF's creation date
-and the EPUB's `dcterms:modified` and zip times differ.
+unverified tags, into `stable-trial`). It pushes nothing.
+
+Builds are deterministic (0.70.0): the same commit builds the same bytes.
+`fgb.Book.epoch` (None by default) is the time a build stamps; `Book.env()`
+gives each tool `SOURCE_DATE_EPOCH` with it (per run, never through
+`os.environ`), which Typst takes for the PDF's dates and `tei_epub.py` for
+`dcterms:modified` (its zip times are fixed). `release.py` sets it to the
+built commit's time (`commit_time`): HEAD in `sign`, the tag's commit in
+`make`, the tag in `build_at` (carried editions, a point version's print).
+Checked 2026-12-06: two builds of a book, a print volume, a Modern edition and
+`build_at` from a tag (each in its own temporary worktree) match sha256 for
+sha256 (`tests/test_deterministic.py`). A working `./fgb build` sets no epoch.
 
 `make` builds only what changed (0.64.0, the editor, 2026-11-24): it keeps each
 edition's built files in `<out>/.built/` (`dist/release/.built/`: each file once,
