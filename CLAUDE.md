@@ -163,7 +163,9 @@ name `titlePage`), a paragraph opening with a small-caps "Name:" →
 "Christian: …"), other small caps → `seg[@rend="smallcaps"]` (`SMALLCAPS =
 "strong"` sets them bold, for a font without small capitals), late
 headings → `signed`, and footnotes. `VERSE_LINEBREAKS = True` sets verse
-line by line (and keeps CCEL's `<br/>`); in a division that is mostly verse
+line by line (and keeps CCEL's `<br/>`); a ThML line's indent class (`<l class="t2">`, 0.74.0,
+counted from the stanza's least indented line) becomes `l[@rend="indentN"]`, set `#h(Nem)` before
+the line in the chapters (layout, not text, to the review) and N em spaces in the ebook; in a division that is mostly verse
 (`layout.verse_division`: the Apology, the Conclusion) stanzas are plain
 paragraphs, not `#quote`s.
 
@@ -529,7 +531,10 @@ default (Gouge turns them on): `SPELLING` (the book's own words over the
 shared table, e.g. "domestical"), `MODERNIZE_NOTES`, `LATIN_RUNS` (Latin
 found per run of 4+ words and left as printed), `DROP_FOREIGN_GAPS`,
 `GAP_NOTES` (text for a missing-pages or unrestorable gap), `EXPAND_ETC`
-("&c." -> "etc."), `DROP_CAP_CASE` ("AS there" -> "As there") and
+("&c." -> "etc."), `DROP_CAP_CASE` ("AS there" -> "As there"; `"opening"`, 0.74.0, a layout book, modern texts too:
+the capital words opening each layout file's first paragraph after its drop cap, "ISRAEL’S weary",
+"JESUS CHRIST is", as `#auto` case readings, Israel’s, Jesus Christ, the rest lowercase but "I"
+and `DROP_CAP_NAMES`; Spurgeon's Morning and Evening) and
 `ITALIC_SENTENCE_QUIRK` (`True`, the Perkins/Simon Magus rule; Gouge
 `"after-stop"`). `OPENING_SMALLCAPS` (Keach): each division's first word,
 printed in capitals after a drop cap (GOD, COnsider), wrapped in
@@ -537,7 +542,10 @@ printed in capitals after a drop cap (GOD, COnsider), wrapped in
 it prints `#smallcaps[God]`. `DIAGRAM_LISTS(root)` (Perkins): the lists that
 are diagrams (genealogies printed as trees), `list[@rend="diagram"]`, set
 whole like an illustration in a `#[ #show: block.with(breakable: false) ...]`
-scope (two side by side, nothing between, in one); `ul.diagram` in the ebook. `EMENDATION_PAIRS` (printed, reading) word pairs, lowercase, that the classifier would call spelling because they look alike but are another word (Perkins: intercession -> intermission): recorded as emendations. A `GAP_FIXES` entry may carry a fourth item, the resp
+scope (two side by side, nothing between, in one); `ul.diagram` in the ebook. `EMENDATION_PAIRS` (printed, reading) word pairs, lowercase, that the classifier would call spelling because they look alike but are another word (Perkins: intercession -> intermission): recorded as emendations. A `SMALLCAPS_PHRASES` entry found more than once (0.74.0) is
+settled by the innermost element (the same words in a block and the italic run inside it), then by
+the one printed in the entry's case ("Brethren, pray for us" over a reading, "BRETHREN, PRAY FOR
+US" in it). A `GAP_FIXES` entry may carry a fourth item, the resp
 (`"#editor"` for a gap filled by hand).
 
 Tables are read the way early printers meant them (`layout.table_reading`):

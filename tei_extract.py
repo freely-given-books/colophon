@@ -1007,6 +1007,15 @@ def signature_block(r, lines, c, t, first):
         lines += [f"#align(right)[{line}]", ""]
 
 
+def indent_line(text, l):
+    """A verse line indented as printed (l rend="indentN"): #h(Nem) before it, the
+    review's layout (a call without content is not text); a ( [ ; after it escaped."""
+    m = re.fullmatch(r"indent(\d+)", l.get("rend") or "")
+    if not text or not m:
+        return text
+    return f"#h({m.group(1)}em)" + ("\\" if text[0] in "([;" else "") + text
+
+
 def quote_lines(r, q):
     """A quotation block of the source (a CCEL blockquote or verse), in both
     layers as #quote[...]: its paragraphs, or its verse lines one to a line.
@@ -1019,7 +1028,8 @@ def quote_lines(r, q):
         if not isinstance(c.tag, str):
             continue
         if local(c) == "lg":
-            lines = [r.para(l) for l in c if isinstance(l.tag, str) and local(l) == "l"]
+            lines = [indent_line(r.para(l), l) for l in c
+                     if isinstance(l.tag, str) and local(l) == "l"]
             parts.append(br.join(x for x in lines if x))
         else:
             parts.append(r.para(c))

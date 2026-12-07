@@ -375,6 +375,61 @@ def expand_etc(toks):
     walk(toks)
 
 
+def opening_case(paras, by_el):
+    """DROP_CAP_CASE = "opening": the capital words that open each paragraph in `paras` (a
+    layout file's first paragraph, printed after a drop cap: "ISRAEL’S weary", "JESUS CHRIST
+    is", "“THE Lord") read in ordinary case: the first word capitalized, the rest lowercase
+    but "I" and the book's DROP_CAP_NAMES ("Christ"). A run is the paragraph's first words
+    (after any opening quote mark) in capitals, a lone capital (A, I) only before another
+    capital word; a word printed otherwise ends it. Returns the number of words changed."""
+    names = {n.lower(): n for n in S.DROP_CAP_NAMES}
+
+    def leaves(ts):
+        for t in ts:
+            if t.kind == "container":
+                yield from leaves(t.children)
+            elif t.kind != "noise":
+                yield t
+
+    def caps(w):
+        letters = re.sub(r"[^A-Za-z]", "", w or "")
+        return bool(letters) and letters.isupper()
+
+    n = 0
+    for p in paras:
+        tok = by_el.get(p)
+        if tok is None:
+            continue
+        run, started = [], False
+        for t in leaves(tok.children):
+            if t.kind == "space":
+                continue
+            if t.kind == "punct" and not started and t.orig in "“‘\"'(":
+                continue
+            if t.kind != "word" or not caps(t.expanded):
+                break
+            started = True
+            run.append(t)
+        letters = [re.sub(r"[^A-Za-z]", "", t.expanded) for t in run]
+        while run and len(letters[-1]) < 2 and letters[-1] != "I":
+            run.pop()                       # "A" before a word printed otherwise
+            letters.pop()
+        if not run or sum(len(x) for x in letters) < 2:
+            continue
+        for k, t in enumerate(run):
+            w = t.expanded
+            if k == 0:
+                new = w[0] + w[1:].lower()
+            elif w == "I":
+                new = w
+            else:
+                new = names.get(w.lower(), w.lower())
+            if new != w:
+                t.reg, t.resp, t.rtype = new, "#auto", "case"
+                n += 1
+    return n
+
+
 def gap_only(t):
     """The <gap> elements of a word token made of nothing but gaps."""
     els = [p for p in t.pieces if not isinstance(p, (str, tuple))]
