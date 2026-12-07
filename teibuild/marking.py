@@ -97,6 +97,25 @@ def smallcaps_phrases(root, phrases):
             while k >= 0:
                 found.append((el, items, where, k + len(before)))
                 k = text.find(before + words + after, k + 1)
+        if len(found) > 1:
+            # the same words found in a block and in a run inside it (an italic text line,
+            # whole in its <hi>): the innermost
+            els = [f[0] for f in found]
+            found = [f for f in found
+                     if not any(e is not f[0] and f[0] in e.iterancestors() for e in els)]
+        if len(found) > 1:
+            # printed alike but for case ("Brethren, pray for us" over the reading, "BRETHREN,
+            # PRAY FOR US" in it): the one printed as the entry has its words
+            exact = m.group(2).strip()
+
+            def printed_words(f):
+                el, items, where, start = f
+                (i, o), (j, q) = where[start], where[start + len(words) - 1]
+                if i == j:
+                    t = items[i] if isinstance(items[i], str) else printed(items[i])
+                    return t[o:q + 1]
+                return None
+            found = [f for f in found if printed_words(f) == exact] or found
         if len(found) != 1:
             raise ValueError(f"SMALLCAPS_PHRASES: {entry!r} found {len(found)} times")
         el, items, where, start = found[0]

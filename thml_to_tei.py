@@ -218,12 +218,19 @@ def block(src, dst):
         q = tei("quote", dst, xml_id=xid(src))
         lg = tei("lg", q)
         lg.text = src.text
+        # a line's indent, as printed: ThML's class t1, t2, t3 (Morning and Evening's
+        # transcription), counted from the stanza's least indented line as rend="indentN"
+        steps = [int(m.group(1)) if (m := re.fullmatch(r"t(\d)", c.get("class") or "")) else None
+                 for c in src if isinstance(c.tag, str)]
+        base = min((s for s in steps if s is not None), default=None)
         for c in src:
             if not isinstance(c.tag, str):
                 continue
             if c.tag != "l":
                 raise ValueError(f"ThML <verse> holds <{c.tag}> (id {c.get('id')})")
-            l_ = tei("l", lg, xml_id=xid(c))
+            m = re.fullmatch(r"t(\d)", c.get("class") or "")
+            step = int(m.group(1)) - base if m else 0
+            l_ = tei("l", lg, xml_id=xid(c), rend=f"indent{step}" if step > 0 else None)
             inline(c, l_)
             l_.tail = c.tail
     elif re.fullmatch(r"h[1-6]", n):

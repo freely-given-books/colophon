@@ -84,7 +84,12 @@ MODERNIZE_FILLS = False
 
 # A decorated initial printed with its word in capitals ("AS there are"):
 # set the word in ordinary case at the start of the paragraph.
+# "opening" (a LAYOUT book, also a modern text; Spurgeon's Morning and Evening): the
+# capital words that open each layout file's first paragraph after its drop cap
+# ("ISRAEL'S weary", "JESUS CHRIST is") in ordinary case (Israel's, Jesus Christ):
+# the first capitalized, the rest lowercase but "I" and DROP_CAP_NAMES.
 DROP_CAP_CASE = False
+DROP_CAP_NAMES = ()
 
 
 # The first word of each division, printed in capitals after a drop cap
@@ -160,7 +165,7 @@ def load_tables(path):
     g = globals()
     for name in ("MACRON_M", "GAP_FIXES", "LOWERCASE_COMMON_NOUNS", "REPORT_NOTES",
                  "MODERNIZE_NOTES", "LATIN_RUNS", "DROP_FOREIGN_GAPS", "GAP_NOTES",
-                 "EXPAND_ETC", "ITALIC_SENTENCE_QUIRK", "DROP_CAP_CASE",
+                 "EXPAND_ETC", "ITALIC_SENTENCE_QUIRK", "DROP_CAP_CASE", "DROP_CAP_NAMES",
                  "MODERNIZE", "TYPOGRAPHY", "DASH", "AUTHOR", "QUOTE_START_CASE",
                  "OPENING_SMALLCAPS", "SMALLCAPS_PHRASES", "DIAGRAM_LISTS",
                  "PARALLEL_TABLES", "MODERNIZE_FILLS", "EMENDATION_PAIRS"):

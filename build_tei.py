@@ -44,7 +44,7 @@ from teibuild.settings import load_tables  # noqa: E402
 from teibuild.tokens import View  # noqa: E402
 from teibuild.state import BLOCK_MARK, EPIGRAPHS, HEAD_MODE, ROOT, SETTINGS, SPLIT_RE, SUBTITLES  # noqa: E402
 from teibuild.emit import rebuild  # noqa: E402
-from teibuild.machine import compute_auto, stream  # noqa: E402
+from teibuild.machine import compute_auto, opening_case, stream  # noqa: E402
 from teibuild.align import align  # noqa: E402
 from teibuild.decisions import apply_clusters  # noqa: E402
 from teibuild.structure import (  # noqa: E402
@@ -208,6 +208,17 @@ def build_layout(args, tree, root, text, toks, files, cfg=None):
                 by_el[t.el] = t
                 index(t.children)
     index(toks)
+    if S.DROP_CAP_CASE == "opening":
+        # each file's opening paragraph, its capitals after the drop cap in ordinary case
+        # (a machine reading, before the review is aligned with the machine's text)
+        firsts = []
+        for f in files:
+            for el in f["parts"]:
+                p = el if local(el) == "p" else el.find(f".//{T}p")
+                if p is not None:
+                    firsts.append(p)
+                    break
+        opening_case(firsts, by_el)
     log, unresolved, all_splits = [], [], []
     if args.review:
         R = Path(args.review)

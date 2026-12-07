@@ -117,6 +117,13 @@ EM_JOIN = re.compile(r"</em>([ \t]*)<em>")
 EM_NOTE = re.compile(r'((?:<a class="noteref"[^>]*><sup>\d+</sup></a>)+)</em>')
 
 
+def indent_html(text, l):
+    """A verse line indented as printed (l rend="indentN"): N em spaces before it, which
+    HTML does not collapse."""
+    m = re.fullmatch(r"indent(\d+)", l.get("rend") or "")
+    return " " * int(m.group(1)) + text if text and m else text
+
+
 def tidy_em(b):
     """Italics as one run where only spaces part them, and a note marker
     ending an italic run set after it (tei_extract.tidy_emph's rule)."""
@@ -736,7 +743,8 @@ class HtmlR(R):
                     if not isinstance(x.tag, str):
                         continue
                     if local(x) == "lg":
-                        lines = [self.text(l) for l in x if isinstance(l.tag, str)]
+                        # a line indented as printed (l rend="indentN"): N em spaces
+                        lines = [indent_html(self.text(l), l) for l in x if isinstance(l.tag, str)]
                         parts.append(br.join(l_ for l_ in lines if l_))
                     else:
                         parts.append(self.text(x))
