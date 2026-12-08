@@ -243,6 +243,24 @@ main { max-width:36rem; margin:0 auto; padding:1.6rem 1.2rem 5rem; }
 .settings-open #settings { display:block; }
 /* a clear scrim behind the settings: a tap anywhere else closes them, without also acting on the page */
 .settings-open #scrim { display:block; background:transparent; }
+/* share: a panel of our own (copy works over plain http too); a phone opens its share sheet */
+#sharepanel { position:fixed; z-index:21; left:50%; top:18vh; transform:translateX(-50%); width:min(24rem, 92vw);
+  background:var(--panel); border:1px solid var(--rule); border-radius:14px; padding:1rem 1rem .9rem;
+  box-shadow:0 14px 40px rgba(0,0,0,.25); display:none; font-size:15px; }
+.share-open #sharepanel, .share-open #scrim { display:block; }
+#sharepanel .sh { display:flex; align-items:baseline; justify-content:space-between; gap:.5rem; margin-bottom:.6rem; }
+#sharepanel .sh b { font-weight:600; }
+#sharepanel .sh button { color:var(--muted); font-size:20px; line-height:1; padding:0 .2rem; }
+#sharepanel input { width:100%; box-sizing:border-box; font:16px ui-monospace,monospace; color:var(--fg);
+  background:var(--bg); border:1px solid var(--rule); border-radius:8px; padding:.5rem .6rem; margin-bottom:.7rem; }
+#sharepanel .acts { display:grid; grid-template-columns:1fr 1fr; gap:.5rem; }
+#sharepanel .acts button, #sharepanel .acts a { display:flex; align-items:center; justify-content:center; gap:.4em;
+  border:1px solid var(--rule); border-radius:10px; padding:.55rem .5rem; color:var(--accent); text-decoration:none;
+  font:inherit; font-size:15px; background:transparent; cursor:pointer; }
+#sharepanel .acts button:hover, #sharepanel .acts a:hover { background:color-mix(in srgb, var(--rule) 22%, transparent); }
+#sharepanel .acts .main { background:var(--accent); color:var(--bg); border-color:var(--accent); }
+#sharepanel .acts .main:hover { background:var(--accent); opacity:.9; }
+#sharepanel [hidden] { display:none; }
 #settings .row { margin:.3rem 0 .8rem; }
 #settings .row > span { display:block; color:var(--muted); font-size:13px; margin-bottom:.3rem; }
 #settings .seg { margin:0; width:100%; font-size:14px; }
@@ -296,6 +314,16 @@ main { max-width:36rem; margin:0 auto; padding:1.6rem 1.2rem 5rem; }
     <div class="pager"><button class="prev" id="pprev"></button><button class="next" id="pnext"></button></div>
   </section>
 </main>
+<div id="sharepanel" role="dialog" aria-label="Share this reading">
+  <div class="sh"><b id="sharewhen"></b><button id="shareclose" aria-label="Close">&times;</button></div>
+  <input id="shareurl" readonly aria-label="Link to this reading">
+  <div class="acts">
+    <button class="main" id="copylink">Copy link</button>
+    <button id="copyverse">Copy with verse</button>
+    <a id="sharemail" href="#">Email</a>
+    <button id="sharemore" hidden>More…</button>
+  </div>
+</div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script>
 const DATA = /*DATA*/;
@@ -373,7 +401,7 @@ function drawPicker() {
 function openPicker() { pickMonth = days[cur].m; drawPicker(); document.body.classList.add("open"); }
 function closePicker() { document.body.classList.remove("open"); }
 document.getElementById("date").onclick = openPicker;
-document.getElementById("scrim").onclick = () => { closePicker(); document.body.classList.remove("settings-open"); };
+document.getElementById("scrim").onclick = () => { closePicker(); closeShare(); document.body.classList.remove("settings-open"); };
 document.getElementById("months").onclick = e => { const b = e.target.closest("button"); if (b) { pickMonth = +b.dataset.m; drawPicker(); } };
 document.getElementById("days").onclick = e => { const b = e.target.closest("button"); if (b) { closePicker(); go(+b.dataset.i, half); } };
 document.getElementById("pickToday").onclick = () => { closePicker(); const t = today(); go(t.i, t.h); };
@@ -383,8 +411,8 @@ document.getElementById("next").onclick = () => go(cur + 1, half);
 document.getElementById("half").onclick = e => { const b = e.target.closest("button"); if (b) show(cur, b.dataset.h); };
 document.addEventListener("keydown", e => {
   if (e.target.closest("input,textarea")) return;
-  if (e.key === "Escape") { closePicker(); document.body.classList.remove("settings-open"); }
-  if (document.body.classList.contains("open")) return;
+  if (e.key === "Escape") { closePicker(); closeShare(); document.body.classList.remove("settings-open"); }
+  if (document.body.classList.contains("open") || document.body.classList.contains("share-open")) return;
   if (e.key === "ArrowLeft") go(cur - 1, half);
   if (e.key === "ArrowRight") go(cur + 1, half);
 });
@@ -401,21 +429,70 @@ document.addEventListener("touchend", e => {
 function plain(h) { const d = document.createElement("div"); d.innerHTML = h; return d.textContent.replace(/\s+/g, " ").trim(); }
 function toast(t) { const e = document.getElementById("toast"); e.textContent = t; e.classList.add("on");
   clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("on"), 2200); }
-async function share() {
+let shared = null;
+// iOS's share sheet copies only the text when it is given text and a link, so there the link goes in
+// the text (Messages and Mail still make it a link and show its preview)
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
+function sheet(d) { return IOS ? { title: d.title, text: `${d.text}\n${d.url}` } : { title: d.title, text: d.text, url: d.url }; }
+function shareData() {
   const r = days[cur][half], when = `${label(cur)}, ${half === "am" ? "Morning" : "Evening"}`;
   const url = location.origin + location.pathname + `#${SLUG[days[cur].m]}-${days[cur].d}-${half === "am" ? "morning" : "evening"}`;
   const v = r && r.h[0] ? `“${plain(r.h[0].t).replace(/^[“"]|[”"]$/g, "")}” ${plain(r.h[0].r)}` : "";
-  const title = `${TITLE}: ${when}`, text = v ? `${title}\n${v}` : title;
-  if (navigator.share) {
-    try { await navigator.share({ title, text, url }); } catch (e) { if (e.name !== "AbortError") copy(text, url); }
-  } else copy(text, url);
+  const title = `${TITLE}: ${when}`;
+  return { when, url, title, text: v ? `${title}\n${v}` : title };
 }
-async function copy(text, url) {
-  try { await navigator.clipboard.writeText(`${text}\n${url}`); toast("Link copied"); }
-  catch { prompt("Copy this link:", url); }
+// a phone or tablet opens its share sheet; a computer copies the reading and its link at once ("Link
+// copied", the editor: "I DO like what you had for the desktop"); where neither works, a panel with the link
+async function share() {
+  shared = shareData();
+  if (navigator.share && (IOS || matchMedia("(pointer: coarse)").matches)) {
+    try { await navigator.share(sheet(shared)); return; }
+    catch (e) { if (e.name === "AbortError") return; }
+  }
+  copy(`${shared.text}\n${shared.url}`, null);
+}
+function openShare() {
+  document.body.classList.remove("settings-open");
+  document.getElementById("sharewhen").textContent = shared.when;
+  const u = document.getElementById("shareurl"); u.value = shared.url;
+  document.getElementById("sharemail").href = "mailto:?subject=" + encodeURIComponent(shared.title) +
+    "&body=" + encodeURIComponent(`${shared.text}\n\n${shared.url}`);
+  document.getElementById("sharemore").hidden = !navigator.share;
+  document.body.classList.add("share-open");
+  if (matchMedia("(pointer: fine)").matches) { u.focus(); u.select(); }
+}
+function closeShare() { document.body.classList.remove("share-open"); }
+// copy: the clipboard API where the page is secure (https, localhost), else the old way, which works
+// over plain http too; if both fail, the link is left selected for Ctrl+C
+function copyOld(t) {
+  // 16px so iOS does not zoom; editable, as iOS selects nothing in a read-only field
+  const a = document.createElement("textarea"); a.value = t; a.contentEditable = "true";
+  a.style.cssText = "position:fixed;top:0;left:0;opacity:0;font-size:16px"; document.body.appendChild(a);
+  a.focus(); a.select(); a.setSelectionRange(0, t.length);
+  let ok = false; try { ok = document.execCommand("copy"); } catch {}
+  a.remove(); return ok;
+}
+function copied(b, ok) {
+  if (!b) { if (ok) toast("Link copied"); else openShare(); return; }
+  if (!ok) { const u = document.getElementById("shareurl"); u.focus(); u.setSelectionRange(0, u.value.length);
+    toast(matchMedia("(pointer: coarse)").matches ? "Tap and hold the link to copy it" : "Press Ctrl+C to copy"); return; }
+  const was = b.dataset.label || (b.dataset.label = b.textContent);
+  b.textContent = "Copied ✓"; toast("Copied"); clearTimeout(b.t); b.t = setTimeout(() => b.textContent = was, 1600);
+}
+function copy(t, b) {
+  if (navigator.clipboard && window.isSecureContext)
+    navigator.clipboard.writeText(t).then(() => copied(b, true), () => copied(b, copyOld(t)));
+  else copied(b, copyOld(t));
 }
 document.getElementById("sharebtn").onclick = share;
 document.getElementById("share2").onclick = share;
+document.getElementById("shareclose").onclick = closeShare;
+document.getElementById("copylink").onclick = e => copy(shared.url, e.currentTarget);
+document.getElementById("copyverse").onclick = e => copy(`${shared.text}\n${shared.url}`, e.currentTarget);
+document.getElementById("sharemail").onclick = () => setTimeout(closeShare, 300);
+document.getElementById("sharemore").onclick = async () => {
+  try { await navigator.share(sheet(shared)); closeShare(); } catch {}
+};
 // settings
 function applySettings() {
   const t = store.get("theme", ""), z = store.get("size", "20");
