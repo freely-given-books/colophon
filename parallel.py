@@ -249,7 +249,7 @@ def build(book, vol, out, title=None, reader=None):
     # the reader's page (epub_reader.py): its type, colours, bar, contents and settings,
     # with the columns' own layout and a switch for each language in the settings
     import epub_reader as er
-    link = (f'<a class="btn" href="{ESC(reader)}" title="The English alone">English</a>'
+    link = (f'<a class="btn" href="{ESC(reader)}" title="The English reader: contents, search, notes"><span class="w">English reader</span><span class="nw">Reader</span></a>'
             if reader else "")
     page = (TEMPLATE.replace("%TITLE%", ESC(title)).replace("%LINK%", link)
             .replace("%READER_CSS%", er.CSS).replace("%READER_JS%", er.JS)
@@ -296,12 +296,22 @@ body.single .pc p{margin:0 0 .9em;text-align:justify;hyphens:auto}
 body.single .pc::before{display:none!important}
 body.single .fn{font-size:.85em}
 @media (max-width:480px){body.single .pc p{text-align:left}}
+/* the language switches, in the bar where they can be seen */
+#bar .langsel{display:flex;flex:none;margin-left:auto;border:1px solid var(--rule);border-radius:8px;overflow:hidden}
+#bar .langsel button{border:0;border-radius:0;padding:.3rem .65rem;font-size:.92em}
+#bar .langsel button+button{border-left:1px solid var(--rule)}
+#bar .langsel button[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
+#bar .t{flex:1}#bar .t+.langsel{margin-left:0}
+#bar .links{margin-left:.2rem}
+#bar .nw{display:none}
+@media (max-width:640px){#bar .w{display:none}#bar .nw{display:inline}#bar .langsel button{padding:.3rem .45rem;font-size:.85em}#bar{gap:.25rem;padding:.45rem .5rem}}
 @media print{.pheads{position:static}}
 </style></head><body class="no-fr">
 <div id="progress"></div>
 <header id="bar">
-<button id="open-toc" aria-label="Contents">&#9776; Contents</button>
+<button id="open-toc" aria-label="Contents">&#9776;<span class="w"> Contents</span></button>
 <div class="t"><b>%TITLE%</b> &middot; <span id="langs">Latin, French and English</span></div>
+<div class="langsel" role="group" aria-label="Languages shown">%TOGGLES%</div>
 <span class="links">%LINK%</span>
 <button id="open-settings" aria-label="Reading settings">Aa</button>
 </header>
@@ -311,8 +321,6 @@ body.single .fn{font-size:.85em}
 <div class="row"><div class="seg" style="flex:1"><button id="smaller" aria-label="Smaller">A&minus;</button><button id="bigger" aria-label="Larger">A+</button></div></div>
 <div class="lab">Page</div>
 <div class="row"><div class="seg" style="flex:1"><button data-theme-btn="auto">Auto</button><button data-theme-btn="light">Light</button><button data-theme-btn="dark">Dark</button></div></div>
-<div class="lab">Columns</div>
-<div class="row"><div class="seg" style="flex:1">%TOGGLES%</div></div>
 </div>
 <div id="veil"></div>
 <main><div class="pheads">%HEADS%</div>
