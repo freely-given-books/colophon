@@ -329,6 +329,15 @@ environment overrides it), not the GitHub release, which keeps only the record (
 name through that release's `SHA256SUMS` (`web/<sha>/<name>`, the flat name if its sha matches, or
 `archive/sha256/<sha>`). No `paths` map; books.freely.giving's sync needs no change.
 
+**Paperbacks as books on books.freely.giving** (0.76.0; Morning and Evening, the editor 2026-12-07/08): a
+unit's `site_books` in `books/publishing.toml` (one table per volume: `volume`, `title`, `slug`, optional `year`,
+`set`, `edition_of`) sends each volume to `site.json` as a book of its own with one edition (`export.site_books`),
+and not the edition of no volume (the one ebook, no PDF, which the sync refuses). The Classic and Modern of a
+volume share `set` (the sync's wording switch); `edition_of` names the site's own book (Michael's Morning and
+Evening) that these are another edition of, for the site to list them beside it when it lists editions (his
+idea). A volume with no front image (a Modern's) takes its cover's cut front (`<cover>-front.webp`). A Modern
+does not take its book's `site_books`.
+
 **Ready for audio** (0.74.1; card #236, the editor 2026-12-07): every `site.json` book entry carries
 `audioReady`, books.freely.giving's flag for making an audiobook of it. It is `true` only where
 `books/publishing.toml` gives the unit `audio_ready = true`, which the editor sets once the wording is final
