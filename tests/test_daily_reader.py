@@ -64,6 +64,9 @@ def test_page_both_forms(tmp_path):
         assert "%NAME%" not in html and "<!--MORE-->" not in html
         # share: in the bar and under the reading, the reading's own link
         assert 'id="sharebtn"' in html and 'id="share2"' in html and "navigator.share" in html
+        # the share panel: copy that works over plain http and on iOS, email, the share sheet
+        for s in ('id="sharepanel"', 'id="copylink"', 'id="copyverse"', 'id="sharemail"', 'execCommand("copy")', "const IOS"):
+            assert s in html, s
 
 
 def test_kind():

@@ -206,7 +206,11 @@ Morning/Evening switch, previous/next day, a month-and-day calendar, a Today but
 and theme, and a link to the full reader (contents and search). A Share button (0.77.0; the editor, 2026-12-08: "so people can easily share the devotional
 for the day"), in the bar and under each reading, shares the reading's own link (`#december-8-evening`, so it
 opens that day's reading, not the reader's today) with the title, date and verse as the message, by the
-phone's share sheet (`navigator.share`), else copies them and says "Link copied". Its links are `#december-7-evening`; the
+phone's share sheet (`navigator.share`), else copies them and says "Link copied". On iOS (0.77.2; the editor: "it does not work well on iOS. Works on desktop") the link goes inside
+the sheet's text, as iOS's Copy keeps only the text when given text and a link; copying where the clipboard
+API is refused (plain http) falls back to `execCommand("copy")` on an editable 16px textarea (iOS selects
+nothing in a read-only field and zooms on smaller type); if that fails too, a panel shows the link with Copy
+link, Copy with verse and Email, in place of the old `prompt()`. A computer still copies at once. Its links are `#december-7-evening`; the
 EPUB's own ids (`#readings-1207-evening`) open the same reading. Title and author from the EPUB's metadata;
 the Modern's bar says "Modern English" in place of the author. A Modern EPUB's verse paragraph
 (`<em>“…”</em> <span>— ref</span>`) is read as the reading's text, as the Classic's epigraph is.
