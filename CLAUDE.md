@@ -359,7 +359,11 @@ not grow with the library (the editor, 2026-11-23: book files to Cloudflare R2, 
 
 The parallel page (`parallel.py`, 0.68.0) is the reader's page (`epub_reader.CSS` and `JS`: its bar,
 contents drawer, text size and theme settings, progress) with the columns' layout, and the language switches
-in the settings. The comparison page (`tei_review.py`) gives a layout file's printed title under its number
+in the settings. With one language on (0.77.2; the editor, 2026-12-08: "when you just want one language it
+stretches very wide. It should be a nice online reader like the English edition") the page is the reader's
+own (`body.single`: its measure, type size and justified paragraphs, no column heads), and the bar names the
+languages shown. The language switches are in the bar, beside the title (the editor: "outside of that Aa
+menu"); the link to the English reader reads "English reader" ("Reader" on a phone). The comparison page (`tei_review.py`) gives a layout file's printed title under its number
 (Calvin's chapters: "CHAPTER 1." over "THE KNOWLEDGE OF GOD ...") from the layout's `subtitle` heads; before,
 the Institutes' compare pages showed "Chapter 1" and no title.
 
