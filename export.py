@@ -227,9 +227,11 @@ def files_url():
 def kind(name):
     """What a release file is for the site: pdf (the print interior), cover
     (the Lulu cover), front (the front cover image), epub, reader (Read
-    Online), compare (What's New); None for anything else."""
+    Online), daily (a book of daily readings' page for today), compare (What's New); None for anything else."""
     if name.endswith("-reader.html"):
         return "reader"
+    if name.endswith("-daily.html"):
+        return "daily"
     if name.endswith("-compare.html"):
         return "compare"
     if name.endswith(".epub"):

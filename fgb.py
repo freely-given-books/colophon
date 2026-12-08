@@ -619,6 +619,7 @@ def build_web(bk, outdir, built, link=lambda name: name):
             args += ["--pdf", link(pdf.name)]
         run(*args, quiet=True, env=bk.env())
         outs.append(reader)
+        outs += build_daily(bk, outdir, epub, reader, link, "Modern English")
     for v in vols:
         epub = names.get((v or e).get("file", bk.dir.name + ".epub"))
         if epub is None:
@@ -646,6 +647,7 @@ def build_web(bk, outdir, built, link=lambda name: name):
         run(PY, HERE / "tei_review.py", *teis, compare, "--public", "--title", title,
             "--reader", link(reader.name), *extra, cwd=bk.dir, quiet=True, env=bk.env())
         outs += [reader, compare]
+        outs += build_daily(bk, outdir, epub, reader, link)
         if v and (bk.dir / "parallel" / "sources.json").exists():
             # the author's own Latin and French beside the English (parallel.py)
             par = outdir / f"{stem}-parallel.html"
@@ -653,6 +655,21 @@ def build_web(bk, outdir, built, link=lambda name: name):
                 "--reader", link(reader.name), quiet=True, env=bk.env())
             outs.append(par)
     return outs
+
+
+def build_daily(bk, outdir, epub, reader, link, edition=None):
+    """A book of daily readings (an EPUB with a page for every morning and evening, Spurgeon's
+    Morning and Evening) also gets <stem>-daily.html: today's reading, a calendar, a Today
+    button (daily_reader.py; the editor, 2026-12-08: the book's page to read online)."""
+    import daily_reader
+    if not daily_reader.is_daily(epub):
+        return []
+    out = outdir / f"{epub.stem}-daily.html"
+    args = [PY, HERE / "daily_reader.py", epub, out, "--reader", link(reader.name)]
+    if edition:
+        args += ["--edition", edition]
+    run(*args, quiet=True, env=bk.env())
+    return [out]
 
 
 def build_one_epub(bk, outdir, e, root=REPO):
