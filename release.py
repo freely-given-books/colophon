@@ -1832,7 +1832,7 @@ def entry(s, bk, files, carried=False, built_with=None):
 # web pages find the EPUB and PDF by those: fgb.build_web). A point version's
 # record holds its EPUBs and front covers; its print is its vN's record.
 
-WEB_TOOLS = ("epub_reader.py", "tei_review.py", "parallel.py")
+WEB_TOOLS = ("epub_reader.py", "tei_review.py", "parallel.py", "daily_reader.py")
 
 
 def typst_version():

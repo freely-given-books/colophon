@@ -198,6 +198,16 @@ volume), the reader page and the public comparison page (`fgb.build_web`):
 `<book>-vN-reader.html` and `<book>-vN-compare.html` in a release, linked to
 each other and to the EPUB and PDF by their release names.
 
+A book of daily readings (0.75.0; Spurgeon's Morning and Evening, the editor 2026-12-08: "that should be
+the default html for this book") also gets `<stem>-daily.html` per EPUB, Classic and Modern (`daily_reader.py`,
+`fgb.build_daily`, kind `daily` in `export.kind`): an EPUB is one when it has a `readings-MMDD-morning|evening`
+page for every day (`is_daily`). The page opens at today's reading (morning until 3 pm), with a
+Morning/Evening switch, previous/next day, a month-and-day calendar, a Today button, the prefaces, text size
+and theme, and a link to the full reader (contents and search). Its links are `#december-7-evening`; the
+EPUB's own ids (`#readings-1207-evening`) open the same reading. Title and author from the EPUB's metadata;
+the Modern's bar says "Modern English" in place of the author. A Modern EPUB's verse paragraph
+(`<em>“…”</em> <span>— ref</span>`) is read as the reading's text, as the Classic's epigraph is.
+
 A book in volumes with a `parallel/` folder (0.65.0; Calvin's Institutes, the editor 2026-11-24) also gets
 `<book>-vN-parallel.html` per volume (`parallel.py`): the author's own Latin and French beside the English,
 one row per section (a Markdown paragraph opening "12.", a Typst one "12\\."), any column on or off (Latin +
