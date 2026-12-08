@@ -233,3 +233,26 @@ def test_site_json_downloads_from_the_files_worker(vol, tmp_path, monkeypatch):
     assert "paths" not in data
     monkeypatch.setenv("FILES_URL", "http://127.0.0.1:8787/")
     assert export.site_manifest(rel)["download"] == "http://127.0.0.1:8787/r/2026.12.05/"
+
+
+def test_site_json_marks_audio_ready(vol, tmp_path):
+    """Every book entry says audioReady: true only when publishing.toml's
+    audio_ready is true for its own unit (card #236); a Modern English edition
+    does not take its book's."""
+    rel = tmp_path / "rel"
+    rel.mkdir()
+    entry = lambda book, unit, edition, files: {
+        "book": book, "unit": unit, "edition": edition, "folder": book.split("/")[1],
+        "title": book, "author": "A", "version": "v1", "summary": "",
+        "files": [{"name": f} for f in files]}
+    cat = {"release": "r", "books": [
+        entry("a/vol", "a/vol", "classic", ["vol-v1.epub"]),
+        entry("a/vol", "a/vol/modern", "modern", ["vol-v1-modern.epub"])]}
+    (rel / "catalog.json").write_text(json.dumps(cat), encoding="utf-8")
+    pub = tmp_path / "books" / "publishing.toml"
+    assert [b["audioReady"] for b in export.site_manifest(rel)["books"]] == [False, False]
+    pub.write_text(pub.read_text(encoding="utf-8") + "audio_ready = true\n", encoding="utf-8")
+    assert [b["audioReady"] for b in export.site_manifest(rel)["books"]] == [True, False]
+    pub.write_text(pub.read_text(encoding="utf-8")
+                   + '\n["a/vol/modern"]\naudio_ready = true\n', encoding="utf-8")
+    assert [b["audioReady"] for b in export.site_manifest(rel)["books"]] == [True, True]
