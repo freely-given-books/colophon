@@ -467,7 +467,10 @@ within 0.5in of the trim (running heads and page numbers included), and
 the inside margin Lulu's for the page count (0.625in for 61-150 pages, 1in
 for 151-400, 1.125in for 401-600). It also warns when a footnote's text is set on
 another page than its marker (Typst's widow control can carry the marker's
-line over after placing the note; a crowded page can push the note on), and lists
+line over after placing the note; a crowded page can push the note on), or broken over a page
+(`split_footnotes`: small lines at a page's foot, from the notes' left edge, over its first note; 0.77.1:
+lines that start in from that edge are a small two-column table's, Owen's antithesis in The Death of
+Death, which the template lets run over pages row by row, not a note's end), and lists
 page-fit faults (`page_layout_faults`, from each line's type size and weight by
 `pdftohtml -xml`): a heading left at a page's foot, alone or with one line of its
 text, and a chapter ending on one to four lines. Those are warnings ("page: ..."),
