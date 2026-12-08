@@ -62,6 +62,8 @@ def test_page_both_forms(tmp_path):
         assert ("Morning and Evening · Modern English" if modern
                 else "Morning and Evening · Charles Spurgeon") in html
         assert "%NAME%" not in html and "<!--MORE-->" not in html
+        # share: in the bar and under the reading, the reading's own link
+        assert 'id="sharebtn"' in html and 'id="share2"' in html and "navigator.share" in html
 
 
 def test_kind():
