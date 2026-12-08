@@ -207,6 +207,15 @@ main { max-width:36rem; margin:0 auto; padding:1.6rem 1.2rem 5rem; }
 .verse div { padding-left:1.2em; text-indent:-1.2em; }
 .sc { font-variant:small-caps; letter-spacing:.03em; }
 .end { text-align:center; margin:2.2em 0 0; color:var(--rule); letter-spacing:.6em; }
+.sharebar { text-align:center; margin:1.4rem 0 0; }
+.sharebar button { color:var(--accent); font-size:15px; border:1px solid var(--rule); border-radius:999px;
+  padding:.45rem 1.1rem; display:inline-flex; align-items:center; gap:.5em; }
+.sharebar button:hover { background:color-mix(in srgb, var(--rule) 22%, transparent); }
+#bar svg { width:1.2em; height:1.2em; vertical-align:-.2em; }
+.sharebar svg { width:1.05em; height:1.05em; }
+#toast { position:fixed; left:50%; bottom:1.6rem; transform:translateX(-50%); z-index:30; background:var(--fg); color:var(--bg);
+  font-size:15px; padding:.5rem 1rem; border-radius:999px; opacity:0; pointer-events:none; transition:opacity .25s; }
+#toast.on { opacity:1; }
 .pager { display:flex; justify-content:space-between; margin-top:2.4rem; font-size:15px; gap:1rem; }
 .pager button { color:var(--accent); padding:.4rem .2rem; text-align:left; }
 .pager button.next { text-align:right; }
@@ -253,6 +262,7 @@ main { max-width:36rem; margin:0 auto; padding:1.6rem 1.2rem 5rem; }
   <span class="title">%NAME%</span>
   <span class="grow"></span>
   <button id="todaybtn" title="Go to today’s reading">Today</button>
+  <button id="sharebtn" title="Share this reading" aria-label="Share this reading"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></button>
   <button id="setbtn" title="Text size, theme and prefaces" aria-label="Settings">Aa</button>
 </div>
 <div id="settings">
@@ -282,9 +292,11 @@ main { max-width:36rem; margin:0 auto; padding:1.6rem 1.2rem 5rem; }
       <button data-h="pm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>Evening</button>
     </div>
     <article id="reading"></article>
+    <div class="sharebar"><button id="share2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>Share this reading</button></div>
     <div class="pager"><button class="prev" id="pprev"></button><button class="next" id="pnext"></button></div>
   </section>
 </main>
+<div id="toast" role="status" aria-live="polite"></div>
 <script>
 const DATA = /*DATA*/;
 const TITLE = %TITLE%;
@@ -385,6 +397,25 @@ document.addEventListener("touchend", e => {
   if (Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy)) go(cur + (dx < 0 ? 1 : -1), half);
   sx = null;
 }, { passive: true });
+// share: the reading's own link (its date, not "today"), with its verse as the message
+function plain(h) { const d = document.createElement("div"); d.innerHTML = h; return d.textContent.replace(/\s+/g, " ").trim(); }
+function toast(t) { const e = document.getElementById("toast"); e.textContent = t; e.classList.add("on");
+  clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("on"), 2200); }
+async function share() {
+  const r = days[cur][half], when = `${label(cur)}, ${half === "am" ? "Morning" : "Evening"}`;
+  const url = location.origin + location.pathname + `#${SLUG[days[cur].m]}-${days[cur].d}-${half === "am" ? "morning" : "evening"}`;
+  const v = r && r.h[0] ? `“${plain(r.h[0].t).replace(/^[“"]|[”"]$/g, "")}” ${plain(r.h[0].r)}` : "";
+  const title = `${TITLE}: ${when}`, text = v ? `${title}\n${v}` : title;
+  if (navigator.share) {
+    try { await navigator.share({ title, text, url }); } catch (e) { if (e.name !== "AbortError") copy(text, url); }
+  } else copy(text, url);
+}
+async function copy(text, url) {
+  try { await navigator.clipboard.writeText(`${text}\n${url}`); toast("Link copied"); }
+  catch { prompt("Copy this link:", url); }
+}
+document.getElementById("sharebtn").onclick = share;
+document.getElementById("share2").onclick = share;
 // settings
 function applySettings() {
   const t = store.get("theme", ""), z = store.get("size", "20");

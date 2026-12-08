@@ -203,7 +203,10 @@ the default html for this book") also gets `<stem>-daily.html` per EPUB, Classic
 `fgb.build_daily`, kind `daily` in `export.kind`): an EPUB is one when it has a `readings-MMDD-morning|evening`
 page for every day (`is_daily`). The page opens at today's reading (morning until 3 pm), with a
 Morning/Evening switch, previous/next day, a month-and-day calendar, a Today button, the prefaces, text size
-and theme, and a link to the full reader (contents and search). Its links are `#december-7-evening`; the
+and theme, and a link to the full reader (contents and search). A Share button (0.77.0; the editor, 2026-12-08: "so people can easily share the devotional
+for the day"), in the bar and under each reading, shares the reading's own link (`#december-8-evening`, so it
+opens that day's reading, not the reader's today) with the title, date and verse as the message, by the
+phone's share sheet (`navigator.share`), else copies them and says "Link copied". Its links are `#december-7-evening`; the
 EPUB's own ids (`#readings-1207-evening`) open the same reading. Title and author from the EPUB's metadata;
 the Modern's bar says "Modern English" in place of the author. A Modern EPUB's verse paragraph
 (`<em>“…”</em> <span>— ref</span>`) is read as the reading's text, as the Classic's epigraph is.
