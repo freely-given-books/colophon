@@ -275,7 +275,7 @@ html{scroll-padding-top:7rem}
 .prow{padding:.7rem 0;border-bottom:1px solid color-mix(in srgb,var(--rule) 45%,transparent)}
 .pc{font-size:.92rem;line-height:1.6}.pc p{margin:0 0 .7em;hyphens:auto;text-indent:0}
 .pc.fr{font-size:.9rem}
-main h2{margin:3rem 0 1rem;font-size:1.3rem;text-align:center}
+body:not(.single) main h2{margin:3rem 0 1rem;font-size:1.3rem;text-align:center}
 .n{font:600 .8em system-ui,sans-serif;color:var(--muted)}
 .sc{font-variant:small-caps}.fn{display:block;font-size:.85em;color:var(--muted);margin:.3em 0 .3em 1em}
 .fn::before{content:"Note: ";font-style:italic}
@@ -287,12 +287,21 @@ body.no-la .la,body.no-fr .fr,body.no-en .en{display:none}
 @media (max-width:760px){.pheads,.prow{grid-template-columns:1fr}.pheads{display:none}
  .pc.la::before,.pc.fr::before,.pc.en::before{display:block;font:600 11px system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
  .pc.la::before{content:"Latin"}.pc.fr::before{content:"French"}.pc.en::before{content:"English"}}
+/* one language: the English reader's own page, its measure, type and paragraphs */
+body.single main{max-width:var(--measure);padding:4.5rem 1.25rem 6rem}
+body.single .pheads{display:none}
+body.single .prow{display:block;padding:0;border:0}
+body.single .pc,body.single .pc.fr{font-size:1rem;line-height:inherit}
+body.single .pc p{margin:0 0 .9em;text-align:justify;hyphens:auto}
+body.single .pc::before{display:none!important}
+body.single .fn{font-size:.85em}
+@media (max-width:480px){body.single .pc p{text-align:left}}
 @media print{.pheads{position:static}}
 </style></head><body class="no-fr">
 <div id="progress"></div>
 <header id="bar">
 <button id="open-toc" aria-label="Contents">&#9776; Contents</button>
-<div class="t"><b>%TITLE%</b> &middot; Latin, French and English</div>
+<div class="t"><b>%TITLE%</b> &middot; <span id="langs">Latin, French and English</span></div>
 <span class="links">%LINK%</span>
 <button id="open-settings" aria-label="Reading settings">Aa</button>
 </header>
@@ -318,8 +327,13 @@ body.no-la .la,body.no-fr .fr,body.no-en .en{display:none}
   try{var s=JSON.parse(localStorage.getItem(KEY)||"null");if(s)on=s;}catch(e){}
   var boxes=document.querySelectorAll("button[data-col]");
   function apply(){
-    var n=0;["la","fr","en"].forEach(function(l){document.body.classList.toggle("no-"+l,!on[l]);if(on[l]&&document.querySelector(".pc."+l))n++;});
+    var n=0,names=[],NAME={la:"Latin",fr:"French",en:"English"};
+    ["la","fr","en"].forEach(function(l){document.body.classList.toggle("no-"+l,!on[l]);if(on[l]&&document.querySelector(".pc."+l)){n++;names.push(NAME[l]);}});
     document.documentElement.style.setProperty("--cols",Math.max(n,1));
+    // one language reads as the reader does: one measure, its type, no column heads
+    document.body.classList.toggle("single",n===1);
+    var t=document.getElementById("langs");
+    if(t)t.textContent=names.length>1?names.slice(0,-1).join(", ")+" and "+names[names.length-1]:names[0]||"";
     boxes.forEach(function(b){b.setAttribute("aria-pressed",String(!!on[b.dataset.col]));});
   }
   boxes.forEach(function(b){b.addEventListener("click",function(){

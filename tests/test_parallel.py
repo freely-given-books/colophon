@@ -99,3 +99,6 @@ def test_page_is_the_readers(tmp_path):
     for s in ('id="bar"', 'id="toc"', 'id="settings"', 'data-theme-btn', 'data-col="la"',
               'href="#a"', 'class="prow"', "--measure", 'href="reader.html"'):
         assert s in t
+    # one language on: the reader's own page (its measure and type), not a stretched column
+    for s in ("body.single main{max-width:var(--measure)", 'classList.toggle("single",n===1)', 'id="langs"'):
+        assert s in t
