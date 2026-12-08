@@ -245,6 +245,47 @@ def kind(name):
     return None
 
 
+def site_books(b, p, editions, modern):
+    """A book whose paperbacks are books of their own on books.freely.giving (publishing.toml
+    `site_books`, one table per volume: `volume`, `title`, `slug`, and optional `year`, `set` and
+    `edition_of`):
+    each volume goes as a book with one edition, under its own title and slug, and the
+    editions of no volume (the one ebook) are not sent. Morning and Evening (the editor,
+    2026-12-07): Morning by Morning and Evening by Evening there, as two books; the site's own
+    Morning and Evening (Michael's) stays its copy, so ours, the whole year in one ebook, is
+    ours alone. The Classic and Modern of one volume share a `set` (the sync's wording switch;
+    default the entry's slug). A volume with no front cover image (a Modern's: its EPUB is the
+    whole book's) takes the front its cover's wrap was cut into (`<cover>-front.webp`).
+    `edition_of` names the site's own book these are another edition of (Michael's idea, the
+    editor 2026-12-08: separate editions of one book, as on a shelf), for the site to group
+    them by when it lists editions; the sync takes them as books until then."""
+    names = [f["name"] for f in b["files"]]
+    out = []
+    for sb in p["site_books"]:
+        ed = next((e for e in editions if e["volume"] == sb["volume"]), None)
+        if ed is None:
+            continue
+        files = dict(ed["files"])
+        if "front" not in files and "cover" in files:
+            webp = files["cover"][:-len(".pdf")] + "-front.webp"
+            if webp in names:
+                files["front"] = webp
+        desc = ed.get("description") or p.get("description", "")
+        out.append({"book": b["book"], "unit": b.get("unit", b["book"]),
+                    "edition": b.get("edition", "classic"),
+                    "set": sb.get("set", sb["slug"]),
+                    **({"edition_of": sb["edition_of"]} if sb.get("edition_of") else {}),
+                    "title": sb["title"], "author": b["author"],
+                    "version": b["version"], "summary": desc,
+                    "year": sb.get("year", p.get("year")), "description": desc,
+                    "tags": p.get("tags", ["modernized" if modern else "classic"]),
+                    "audioReady": p.get("audio_ready") is True,
+                    "note": p.get("note", ""),
+                    "editions": [{**{k: v for k, v in ed.items() if k != "description"},
+                                  "slug": sb["slug"], "volume": None, "files": files}]})
+    return out
+
+
 def site_manifest(rel):
     """site.json for a release folder: what books.freely.giving needs to pull
     the release (its sync-freely-given script). Each file is at download + its
@@ -318,6 +359,9 @@ def site_manifest(rel):
             if n and n <= len(vdesc):
                 ed["description"] = vdesc[n - 1]
             editions.append(ed)
+        if p.get("site_books"):
+            books += site_books(b, p, editions, modern)
+            continue
         books.append({"book": b["book"], "unit": b.get("unit", b["book"]),
                       "edition": b.get("edition", "classic"),
                       "title": b["title"], "author": b["author"],

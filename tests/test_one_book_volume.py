@@ -256,3 +256,46 @@ def test_site_json_marks_audio_ready(vol, tmp_path):
     pub.write_text(pub.read_text(encoding="utf-8")
                    + '\n["a/vol/modern"]\naudio_ready = true\n', encoding="utf-8")
     assert [b["audioReady"] for b in export.site_manifest(rel)["books"]] == [True, True]
+
+
+def test_site_books_sends_each_paperback_as_a_book(vol, tmp_path):
+    """publishing.toml site_books (Morning and Evening on books.freely.giving): each volume goes
+    as a book of its own, its title, slug, year, set and edition_of; the edition of no volume
+    (the one ebook) is not sent; a volume with no front image takes its cover's cut front."""
+    rel = tmp_path / "rel"
+    rel.mkdir()
+    entry = lambda unit, edition, files: {
+        "book": "a/me", "unit": unit, "edition": edition, "folder": "me", "title": "M and E",
+        "author": "A", "version": "v1", "summary": "Both.", "files": [{"name": f} for f in files]}
+    cat = {"release": "r", "books": [
+        entry("a/me", "classic", ["me-v1.epub", "me-v1-daily.html", "me-v1-cover-vol-1.pdf",
+                                  "me-v1-cover-vol-1-front.png", "me-v1-cover-vol-2.pdf",
+                                  "me-v1-cover-vol-2-front.png"]),
+        entry("a/me/modern", "modern", ["me-v1-modern.epub", "me-v1-cover-vol-1-modern.pdf",
+                                        "me-v1-cover-vol-1-modern-front.webp"])]}
+    (rel / "catalog.json").write_text(json.dumps(cat), encoding="utf-8")
+    pub = tmp_path / "books" / "publishing.toml"
+    pub.write_text(pub.read_text(encoding="utf-8") + '''
+["a/me"]
+year = 1866
+description = "Both."
+volume_descriptions = ["Mornings.", "Evenings."]
+site_books = [
+  { volume = 1, title = "Morning", slug = "morning", edition_of = "m-and-e" },
+  { volume = 2, title = "Evening", slug = "evening", year = 1868 },
+]
+
+["a/me/modern"]
+site_books = [{ volume = 1, title = "Morning (Modern English)", slug = "morning-modern", set = "morning" }]
+''', encoding="utf-8")
+    got = [b for b in export.site_manifest(rel)["books"] if b["book"] == "a/me"]
+    assert [(b["title"], b["set"], b["year"], b["edition"], b.get("edition_of")) for b in got] == [
+        ("Morning", "morning", 1866, "classic", "m-and-e"),
+        ("Evening", "evening", 1868, "classic", None),
+        ("Morning (Modern English)", "morning", 1866, "modern", None)]
+    assert [b["summary"] for b in got] == ["Mornings.", "Evenings.", "Mornings."]
+    eds = [b["editions"] for b in got]
+    assert all(len(e) == 1 and e[0]["volume"] is None for e in eds)
+    assert [e[0]["slug"] for e in eds] == ["morning", "evening", "morning-modern"]
+    assert eds[0][0]["files"] == {"cover": "me-v1-cover-vol-1.pdf", "front": "me-v1-cover-vol-1-front.png"}
+    assert eds[2][0]["files"]["front"] == "me-v1-cover-vol-1-modern-front.webp"
