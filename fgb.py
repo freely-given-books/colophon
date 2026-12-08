@@ -607,13 +607,20 @@ def build_web(bk, outdir, built, link=lambda name: name):
     side = bk.cfg.get("SIDE_BY_SIDE", {})
     vols = e.get("volumes") or [None]
     names = {f.name: f for f in built}
+    # a release's stored files are staged under the names they were built as, which an older
+    # index (and `adopt`) worked out from their release names: a file whose name did not start
+    # with the folder's came back with it in front (the Institutes' institutes-vol-1.epub as
+    # institutes-of-the-christian-religion-institutes-vol-1.epub), and its pages were not made
+    # (releases 2026.12.07 and .2). Either name is the file.
+    def find(n):
+        return names.get(n) or names.get(f"{bk.dir.name}-{n}") if n else None
     outs = []
     for m in [e.get("modern")] + [v.get("modern") for v in e.get("volumes", [])]:
-        if not (m and m.get("file") in names):
+        if not (m and find(m.get("file"))):
             continue
-        epub = names[m["file"]]
-        pdf = names.get(epub.stem + ".pdf")
-        reader = outdir / f"{epub.stem}-reader.html"
+        epub = find(m["file"])
+        pdf = find(m["file"][:-len(".epub")] + ".pdf")
+        reader = outdir / f"{Path(m['file']).stem}-reader.html"
         args = [PY, HERE / "epub_reader.py", epub, reader, "--epub-link", link(epub.name)]
         if pdf is not None:
             args += ["--pdf", link(pdf.name)]
@@ -621,11 +628,12 @@ def build_web(bk, outdir, built, link=lambda name: name):
         outs.append(reader)
         outs += build_daily(bk, outdir, epub, reader, link, "Modern English")
     for v in vols:
-        epub = names.get((v or e).get("file", bk.dir.name + ".epub"))
+        want = (v or e).get("file", bk.dir.name + ".epub")
+        epub = find(want)
         if epub is None:
             continue
-        stem = epub.stem
-        pdf = names.get(stem + ".pdf") or next(
+        stem = Path(want).stem
+        pdf = find(stem + ".pdf") or next(
             (f for f in built if f.suffix == ".pdf" and "cover" not in f.name), None)
         reader, compare = outdir / f"{stem}-reader.html", outdir / f"{stem}-compare.html"
         args = [PY, HERE / "epub_reader.py", epub, reader, "--compare", link(compare.name),

@@ -2055,7 +2055,9 @@ class Store:
     def pages(self, unit, key):
         """An edition's stored web pages with this key, intact; or None."""
         r = self.web.get(unit) if self.use else None
-        if not r or r["key"] != key or not all(map(self.intact, r["files"])):
+        # none kept is none: an ebook's edition kept with no pages (the Institutes, 2026.12.07,
+        # when build_web found none of its EPUBs) is built again, not reused
+        if not r or not r["files"] or r["key"] != key or not all(map(self.intact, r["files"])):
             return None
         return r
 
@@ -2233,6 +2235,11 @@ def make_edition(s, a, store, root, built_with, carried=False):
                 # the reader and the comparison page, linking to the downloads by
                 # the names they have in the release
                 html = fgb.build_web(bk, tmp / "web", files, link=name)
+                if not html and any(Path(f).suffix == ".epub" for f in files):
+                    # an ebook's edition always has its pages (the Institutes had none in
+                    # 2026.12.07 and .2, and nothing said so)
+                    raise SystemExit(f"release: {s['name']}: its EPUBs made no reader page: "
+                                     f"build_web found none of {sorted(Path(f).name for f in files)}")
                 for f in html:
                     place(f, root / name(f))
                     records.append({"name": name(f), "bytes": f.stat().st_size,
