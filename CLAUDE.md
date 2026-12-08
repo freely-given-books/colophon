@@ -319,6 +319,12 @@ environment overrides it), not the GitHub release, which keeps only the record (
 name through that release's `SHA256SUMS` (`web/<sha>/<name>`, the flat name if its sha matches, or
 `archive/sha256/<sha>`). No `paths` map; books.freely.giving's sync needs no change.
 
+**Ready for audio** (0.74.1; card #236, the editor 2026-12-07): every `site.json` book entry carries
+`audioReady`, books.freely.giving's flag for making an audiobook of it. It is `true` only where
+`books/publishing.toml` gives the unit `audio_ready = true`, which the editor sets once the wording is final
+(every later text change means re-recording); otherwise `false`. A Modern English edition has its own
+(it does not take its book's). Not a gate.
+
 `make` also records each print book's facts in `catalog.json` (`printfacts.py`, 0.63.0), so a
 site never opens the PDFs: an interior PDF's file record gets `print` (`pages`, `width`,
 `height` in inches), a cover PDF's gets `wrap` (`spine` in inches, the spine's average
