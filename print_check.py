@@ -172,6 +172,13 @@ def split_footnotes(pdf):
         # the page number alone is not a note; the lines must sit just above the
         # first note (no body text between)
         before = [ln for ln in before if not re.fullmatch(r"\d+", " ".join(w[0] for w in ln))]
+        # a note runs on from the notes' left edge (its first line alone is indented); a
+        # two-column table set small (the template's parallel, Owen's antithesis) has its
+        # heads centred and a right column's last words alone over rows numbered "1.":
+        # lines that start in from the edge are not the end of a note
+        if first_num is not None:
+            edge = min(ln[0][1] for ln in notes)
+            before = [ln for ln in before if ln[0][1] - edge < 0.5 * body]
         if before and first_num is not None:
             gap = notes[first_num][0][2] - before[-1][0][4]
             if gap < body:

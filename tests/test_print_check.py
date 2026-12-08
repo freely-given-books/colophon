@@ -51,3 +51,26 @@ def test_short_chapter_ending(tmp_path):
 def test_clean_pages(tmp_path):
     f = pdf(tmp_path, f"= Chapter I\n\n{PARA}\n\n= Chapter II\n\n{PARA}\n")
     assert print_check.page_layout_faults(f) == []
+
+
+ROW = "Christ died for all and every one of them, elect and reprobate, as they say."
+
+
+def test_parallel_table_is_not_a_broken_note(tmp_path):
+    # Owen's antithesis: a two-column table set small, centred heads over rows numbered
+    # "1.", run over a page; the heads at a page's foot are no note's last words
+    rows = ", ".join(f"[{i}. {ROW}], [{i}. {ROW}]" for i in range(1, 13))
+    table = ('#text(size: 0.9em)[#grid(columns: (1fr, 1fr), column-gutter: 1.2em,'
+             ' align(center)[Universalists.], align(center)[Scriptural Redemption.])]\n'
+             f'#text(size: 0.9em)[#grid(columns: (1fr, 1fr), column-gutter: 1.2em, row-gutter: 0.75em, {rows})]\n')
+    paras = "\n\n".join([PARA] * 8)     # the table starts low on page 1 and runs over
+    f = pdf(tmp_path, f"{paras}\n\n{table}")
+    assert print_check.split_footnotes(f) == []
+
+
+def test_broken_note_still_found(tmp_path):
+    long_note = " ".join(["A long note that runs on and on over the foot of its page."] * 14)
+    paras = "\n\n".join([PARA] * 7)
+    f = pdf(tmp_path, f"{paras} Marked here.#footnote[{long_note}] And more.\n\n{PARA}\n\n"
+                      f"Second.#footnote[A short note.]\n\n{PARA}\n")
+    assert print_check.split_footnotes(f), "a note broken over a page is still reported"
