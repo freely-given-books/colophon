@@ -74,3 +74,40 @@ def test_broken_note_still_found(tmp_path):
     f = pdf(tmp_path, f"{paras} Marked here.#footnote[{long_note}] And more.\n\n{PARA}\n\n"
                       f"Second.#footnote[A short note.]\n\n{PARA}\n")
     assert print_check.split_footnotes(f), "a note broken over a page is still reported"
+
+
+def boxes(monkeypatch, pages):
+    """Word boxes as words_of gives them: (text, x0, y0, x1, y1)."""
+    monkeypatch.setattr(print_check, "words_of", lambda pdf: pages)
+
+
+def body_line(y, *words, x=40.0):
+    out = []
+    for w in words:
+        out.append((w, x, y, x + 6 * len(w), y + 10))
+        x += 6 * len(w) + 3
+    return out
+
+
+def note_line(y, *words):
+    return [(w, 40.0 + 20 * j, y, 56.0 + 20 * j, y + 7) for j, w in enumerate(words)]
+
+
+def test_marker_opening_a_low_line_above_its_note(monkeypatch):
+    # The Sabbath's Sanctification p. 15: "the1" opens a line in the page's lower part,
+    # its note under it; p. 16 holds "(1 Cor 14:15", a reference, not the marker
+    p15 = [body_line(60 + 12 * r, "plain", "words", "of", "the", "text") for r in range(20)]
+    p15 += [body_line(320, "the1", "mind", "be", "fixed"), note_line(400, "1", "Of", "people's", "uttering")]
+    p16 = [body_line(60 + 12 * r, "plain", "words", "of", "the", "text") for r in range(20)]
+    p16 += [body_line(320, "pray", "(1", "Cor", "14:15)")]
+    boxes(monkeypatch, [p15, p16])
+    assert print_check.stray_footnotes("x.pdf") == []
+
+
+def test_marker_on_the_next_page_still_found(monkeypatch):
+    p1 = [body_line(60 + 12 * r, "plain", "words", "of", "the", "text") for r in range(20)]
+    p1 += [note_line(400, "1", "A", "note", "here")]
+    p2 = [body_line(60 + 12 * r, "plain", "words", "of", "the", "text") for r in range(20)]
+    p2 += [body_line(100, "carried", "over1", "here")]
+    boxes(monkeypatch, [p1, p2])
+    assert print_check.stray_footnotes("x.pdf") == [("1", 1, 2)]

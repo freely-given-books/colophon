@@ -100,16 +100,21 @@ def stray_footnotes(pdf):
             if n is None:
                 continue
             expect = int(n) + 1
-            glued = re.compile(r"[^\d\s]" + n + r"[,.;:)\]’”]*$")
+            # a marker follows a letter or a stop, never an opening bracket:
+            # "(1 Cor 14:15" is a reference, not note 1
+            glued = re.compile(r"[^\d\s(\[]" + n + r"[,.;:)\]’”]*$")
 
             def has_marker(k):
                 if not (0 <= k < len(pages)) or not pages[k]:
                     return False
                 fk = 0.6 * max(w[4] for l in pages[k] for w in l)
+                # a glued marker opening a line low on the page ("the1 mind",
+                # Gouge's Q. 11) counts when it is set above the note itself
+                above = (lambda w: w[4] <= first[2]) if k == i else (lambda w: False)
                 # the second of two touching markers ("wrath:236,237"): a word
                 # of its own after the comma between them
                 return any((w[0] == n and j > 0 and small(w)) or
-                           (glued.search(w[0]) and (w[2] < fk or j > 0)) or
+                           (glued.search(w[0]) and (w[2] < fk or j > 0 or above(w))) or
                            (w[0] == n and j > 0 and l[j - 1][0] in (",", "\u00b7"))
                            for l in pages[k] for j, w in enumerate(l))
             if has_marker(i):
