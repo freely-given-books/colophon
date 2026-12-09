@@ -778,6 +778,9 @@ class HtmlR(R):
             elif n == "closer":
                 signed = c.find(T + "signed")
                 if signed is None:
+                    # a closer of words only, no signature: a paragraph of its own
+                    for h in self.para(c):
+                        self.add_block(out, c, h)
                     continue
                 his = [x for x in signed if local(x) == "hi"]
                 if his:
