@@ -111,3 +111,31 @@ def test_marker_on_the_next_page_still_found(monkeypatch):
     p2 += [body_line(100, "carried", "over1", "here")]
     boxes(monkeypatch, [p1, p2])
     assert print_check.stray_footnotes("x.pdf") == [("1", 1, 2)]
+
+
+def inset_line(y, *words):
+    return [(w, 52.0 + 20 * j, y, 68.0 + 20 * j, y + 7) for j, w in enumerate(words)]
+
+
+def test_small_inset_text_in_the_body_is_not_a_note(monkeypatch):
+    # A Day of Sacred Rest p. 179: Exercitation IV's argument (D-019), set small and inset,
+    # low on the page with the text going on under it; its line opening "34:21." is no
+    # note's number, and the lines over it no note's end
+    p = [body_line(60 + 12 * r, "plain", "words", "of", "the", "text") for r in range(16)]
+    p += [inset_line(300, "the", "command", "of", "the", "Sabbath,", "Exod", "31:12,", "13."),
+          inset_line(309, "(14)", "Appropriations", "made", "of", "the", "Sabbath"),
+          inset_line(318, "34:21.", "New", "additions", "made", "to", "it.", "(16)"),
+          inset_line(327, "whole", "matter", "stated,", "Deut", "5:15.", "(18)")]
+    p += [body_line(345 + 12 * r, "plain", "words", "of", "the", "text") for r in range(8)]
+    boxes(monkeypatch, [p])
+    assert print_check.split_footnotes("x.pdf") == []
+    assert print_check.stray_footnotes("x.pdf") == []
+
+
+def test_broken_note_under_the_text_still_found(monkeypatch):
+    # the same lines at the page's foot, under the last line of text, are a note's
+    p = [body_line(60 + 12 * r, "plain", "words", "of", "the", "text") for r in range(24)]
+    p += [note_line(360, "the", "command", "of", "the", "Sabbath,", "Exod"),
+          note_line(369, "1", "Another", "note", "begins", "here")]
+    boxes(monkeypatch, [p])
+    assert print_check.split_footnotes("x.pdf") == [(1, "the command of the Sabbath, Exod")]

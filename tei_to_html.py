@@ -144,6 +144,9 @@ OL_TYPE = {"1.": "1", "1)": "1", "I.": "I", "i.": "i", "i)": "i",
 
 
 # OUTLINE_MARKS: a paragraph's opening ordinal (after any inline tags) and its marks by level
+# the print's section number a point may be run in after ("§. 16 First, ..."): the mark goes
+# after it, before the point it names (outline.SECTION)
+POINT_SECTION = re.compile(rf"(?:<[^>]+>)*{outline.SECTION}")
 POINT_OPENING = re.compile(r"((?:<[^>]+>)*)([A-Za-z]+)[,.:;]")
 POINT_MARKS = ["{n}.", "({n}.)", "[{n}.]", "{n}{s}.", "({n}{s}.)"]
 # a printed figure opening a point: 1. (1.) [1.] 1st. (1st.)
@@ -167,7 +170,12 @@ def mark_point(lvl, t, counts):
         names (Goold's own marks, as CCEL keys them).
     The print sets the same (scripts/outline_marks.typ in the books repository).
     counts: the points numbered so far at each level (the book's, kept between
-    calls). The Modern English ebook (tei_epub.typst_page) marks its points here too."""
+    calls). The Modern English ebook (tei_epub.typst_page) marks its points here too.
+    A point run in after the print's section number ("§. 16 First, ...") is marked after it."""
+    sec = POINT_SECTION.match(t)
+    if sec:
+        cls, rest = mark_point(lvl, t[sec.end():], counts)
+        return (cls, t[:sec.end()] + rest) if cls else (None, t)
     m = POINT_OPENING.match(t)
     key = m.group(2).lower() if m else None
     if key in outline.ORDINAL_WORDS or key == "lastly":
