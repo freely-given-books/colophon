@@ -412,7 +412,18 @@ one is re-signed). It can be signed only when each named version is its book's n
 unchanged since; the tag message says what it was made from ("Made from: Of Temptation v2
 (john-owen/of-temptation/v2); ..."), and a book changed since the version named holds the
 volume back (its files are listed as the volume's changes) and a release carries the volume
-from its tag. No point versions (no ebook). In `stable` a carried volume's folder is as
+from its tag. **Point versions of a print volume** (0.78.0; the editor, 2026-12-09, on the
+loveth fix: "I would like those all to be point released this time. Ensure Owen is good."): `sign
+VOLUME --point` (and `--modern --point`) only when the volume's print is the same, page for page,
+as its last sign-off's (`print_differences`, as a book's point version checks); otherwise it
+refuses ("a print change needs a whole version") and cuts no tag. Its `[[book]]` entries may name
+point versions (`record` writes each book's newest sign-off, `version = "v3.1"` for
+`<a>/<b>/v3.1`; the record gate takes them as any other), the tag says "Made from: ... v3.1 (...)"
+and "Print: the same as v2, page for page (Lulu revision 2).", `sign` freezes nothing of its own
+(`release.point_keeps`: a volume keeps nothing of its own build), and `make` takes all its print
+PDFs, covers and front images from its vN's frozen record (or builds them at the vN tag), named
+vN, building nothing for the point version itself (`make_edition`'s `none_own`); `adopt` freezes
+them under the vN; the catalog says "a point version of a print volume". In `stable` a carried volume's folder is as
 tagged but its books' folders are as released, so a reader building it from `stable` after
 a book was re-signed gets the newer chapters; the release's PDFs are built from the tag.
 
@@ -432,7 +443,8 @@ Modern files holds back only the Modern volume. `status` shows `<author>/<volume
 `revisions.json` counts it as `<author>/<volume>/modern`, the catalog row is "Modern English"
 with the books' Modern tags as its made-from line, its files are named as a Modern book's
 (`owen-on-sin-v1-modern.pdf`, `owen-on-sin-v1-cover-modern.pdf`), and `site.json` lists it
-under `print_volumes` with `unit` and `edition` "modern". No point versions, as the Classic's.
+under `print_volumes` with `unit` and `edition` "modern". Point versions as the Classic's
+(print unchanged page for page only).
 A volume without a `-modern` print file is as before.
 
 A **one-book volume** (`one_book = true` in `volume.toml`, opt-in; A Surprising Work of God,

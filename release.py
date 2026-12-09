@@ -30,6 +30,8 @@ again. Books move on one at a time; none drops out of a release for it.
   ./fgb release sign BOOK --point
                                  a point version, vN.1, vN.2, ...: an
                                  improved edition between Lulu revisions
+                                 (a print volume: only with its print
+                                 the same as vN's, page for page)
   ./fgb release sign BOOK --modern [N] [--point]
                                  the same for the Modern English edition:
                                  the tag <author>/<book>/modern/vN
@@ -157,8 +159,17 @@ RELEASE.toml names, as [[book]] entries, the signed version of each book it is
 made from (`record` writes them, and brings them up to date when run again); it
 can be signed off only when each of those is that book's newest sign-off and the
 book is unchanged since, and it is held back, like a changed book, as soon as
-one of its books changes after the version it names. Its versions are its own
-Lulu revisions (no point versions: it has no ebook).
+one of its books changes after the version it names. Its whole versions are its
+own Lulu revisions. A point version of a print volume (0.78.0; the editor,
+2026-12-09: Owen on Sin after its books' point sign-offs, "I would like those all
+to be point released this time") is allowed only when its print is the same,
+page for page, as its last whole version's (the check a book's point version's
+sign-off makes, print_differences); a print change needs a whole version, and
+`sign --point` refuses it. Its [[book]] entries may name point versions (`record`
+writes each book's newest sign-off, version = "v3.1" for the tag
+<a>/<b>/v3.1), its tag says what it was made from, and a release takes all its
+print PDFs and covers (and their front images) from its vN, named vN: it has no
+ebook, so nothing of its own.
 
 A print volume with a -modern print file (fgb.modern_name: owen-on-sin-modern.typ,
 which includes its books' chapters/modern, and cover-modern.typ) has a Modern
@@ -1417,6 +1428,18 @@ def build_at(tag, outdir, epub=False, then=None, edition=None):
         return files, (then(bk, files) if then else None)
 
 
+def print_only(s):
+    """A print volume (not a one-book volume): print only, no ebook."""
+    return bool(s.get("volume")) and not s.get("one_book")
+
+
+def point_keeps(s, f):
+    """What a point version of s keeps of its own build: a book's EPUBs and
+    front covers (keeps_epub_build); a print volume's nothing, as all its
+    print, front images too, is its vN's."""
+    return not print_only(s) and keeps_epub_build(f)
+
+
 def keeps_epub_build(f):
     """What a point version takes from the build of its EPUBs: the EPUBs, and
     the front covers the build renders from the covers' Typst (-front.png;
@@ -1467,8 +1490,6 @@ def cmd_sign(a):
     s = state(d, edition)
     if a.point and a.version:
         sys.exit("give a version or --point, not both")
-    if s["volume"] and not s["one_book"] and (a.point or is_point(a.version or "")):
-        sys.exit(f"{slug(d)} is a print volume: no point versions (it has no ebook)")
     # each edition counts its own versions (the Modern is a Lulu book of its own)
     n = next_point(d, edition) if a.point else a.version or str(last_version(d, edition) + 1)
     point = is_point(n)
@@ -1504,6 +1525,12 @@ def cmd_sign(a):
                     f"Print: changed since {last.rsplit('/', 1)[-1]} "
                     f"({'; '.join(diff)}); not a Lulu revision."]
             print(f"  {lulu[0]}")
+            if diff and print_only(s):
+                # a print volume is print only: its point version is its vN's print
+                sys.exit(f"not signed off: {s['name']} is a print volume, and its print "
+                         f"changed since {last.rsplit('/', 1)[-1]} ({'; '.join(diff)}): "
+                         "a print change needs a whole version (./fgb release sign "
+                         f"{slug(d)}{' --modern' if edition == MODERN else ''})")
         # the build the gates passed, frozen once the tag is cut (a point
         # version's EPUBs and front covers: its print is its vN's)
         pending = REPO / "dist" / "release" / ".built" / "pending" / tag.replace("/", "--")
@@ -1511,7 +1538,7 @@ def cmd_sign(a):
             shutil.rmtree(pending)
         pending.mkdir(parents=True)
         for f in files:
-            if not point or keeps_epub_build(f):
+            if not point or point_keeps(s, f):
                 shutil.copy2(f, pending / f.name)
     title = edition_title(fgb.Book(d), edition)
     # a print volume's tag says what it was made from, as its record does
@@ -1548,9 +1575,14 @@ def freeze_signed(s, tag, version, pending):
         print(f"note: colophon is not at a release: {tag}'s build is not frozen "
               "(make will build it)")
         return
+    files = sorted(pending.iterdir())
+    if not files:
+        # a print volume's point version: all its print is its vN's
+        print(f"nothing of {tag}'s own to freeze: its print is "
+              f"{print_version(version)}'s")
+        return
     store = Store(REPO / "dist" / "release")
     name = namer(s["dir"], version)
-    files = sorted(pending.iterdir())
     store.freeze(s["unit"], tag, out("rev-list", "-n", "1", tag),
                  [(f, name(f)) for f in files],
                  {"colophon": colophon, "typst": typst_version()})
@@ -1733,7 +1765,12 @@ def catalog(rid, entries, colophon, trial=False):
         if e.get("carried"):
             md.append("- changed since this sign-off and not signed off again: this "
                       "release carries the signed version, built from its tag")
-        if is_point(e["version"]):
+        if is_point(e["version"]) and e.get("made_from"):
+            md.append(f"- a point version of a print volume: made from newer sign-offs of "
+                      f"its books, its print the same as Lulu revision "
+                      f"{print_version(e['version'])[1:]}'s, page for page (the print PDFs "
+                      f"are {print_version(e['version'])}'s, built from its tag)")
+        elif is_point(e["version"]):
             md.append(f"- a point version: an improved ebook after Lulu revision "
                       f"{print_version(e['version'])[1:]}; the print PDFs are that "
                       f"revision's ({print_version(e['version'])}, built from its tag)")
@@ -2158,7 +2195,7 @@ def point_print(store, s, tmp, name, built_with):
         print(f"  the print at {ptag.rsplit('/', 1)[-1]} ...")
         files = list(dict.fromkeys(print_at(ptag, tmp / "print", s["build"])))
         r = store.freeze(s["unit"], ptag, pcommit, [(f, name(f)) for f in files], built_with)
-    return [f for f in files if not keeps_epub_build(f)], (r or {}).get("built_with", built_with)
+    return [f for f in files if not point_keeps(s, f)], (r or {}).get("built_with", built_with)
 
 
 def make_edition(s, a, store, root, built_with, carried=False):
@@ -2171,8 +2208,10 @@ def make_edition(s, a, store, root, built_with, carried=False):
     version = t["version"]
     name = namer(d, version)
     point = is_point(version)
+    # a print volume's point version has no downloads of its own: all its print is its vN's
+    none_own = point and print_only(s)
     epoch = commit_time(t["commit"])
-    got = store.downloads(s["unit"], t["tag"], t["commit"])
+    got = None if none_own else store.downloads(s["unit"], t["tag"], t["commit"])
     wkey = web_key(s)
     pages = store.pages(s["unit"], wkey)
     with tempfile.TemporaryDirectory(prefix="fgb-release-") as tmp:
@@ -2181,12 +2220,13 @@ def make_edition(s, a, store, root, built_with, carried=False):
         (tmp / "web").mkdir()
         if not carried:
             built, res = run_gates(s, tmp / "built", trial=a.trial, epoch=epoch,
-                                   verify=getattr(a, "full_gates", False), build=not got)
+                                   verify=getattr(a, "full_gates", False),
+                                   build=not got and not none_own)
             show_gates(res)
             if any(v for k, v in res.items() if not k.startswith("_")):
                 return None
             tree = contextlib.nullcontext((fgb.Book(d), REPO))
-        elif got and pages and pages.get("entry"):
+        elif (got or none_own) and pages and pages.get("entry"):
             tree = contextlib.nullcontext((None, None))
         else:
             tree = tag_tree(t["tag"])
@@ -2198,6 +2238,8 @@ def make_edition(s, a, store, root, built_with, carried=False):
                 print(f"  downloads frozen at {t['tag']}: {len(files)} file(s) from "
                       f"{store.dir.name}/")
                 with_ = got["built_with"]
+            elif none_own:
+                files, with_ = [], built_with
             else:
                 if carried:
                     print("  building from its tag ...")
@@ -2215,8 +2257,9 @@ def make_edition(s, a, store, root, built_with, carried=False):
                 # the v3.1 build, once from v3's print, with other bytes)
                 pfiles, pwith = point_print(store, s, tmp, name, built_with)
                 files = files + pfiles
-                with_ = (dict(with_, print=pwith) if isinstance(with_, dict)
-                         else {"downloads": with_, "print": pwith})
+                with_ = pwith if none_own else (
+                    dict(with_, print=pwith) if isinstance(with_, dict)
+                    else {"downloads": with_, "print": pwith})
             records = []
             for f in files:
                 dest = root / name(f)
@@ -2338,7 +2381,8 @@ def adopt_plan(cat):
             if n.endswith((".html", ".webp")):
                 continue
             tag, commit = t, e["signed_off"]["commit"]
-            if is_point(version) and not keeps_epub_build(Path(n)):
+            # a print volume's point version (made_from): all its files are its vN's
+            if is_point(version) and (e.get("made_from") or not keeps_epub_build(Path(n))):
                 tag = f"{u}/{print_version(version)}"
                 r = git("rev-list", "-n", "1", tag, check=False)
                 if r.returncode:
