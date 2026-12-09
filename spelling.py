@@ -660,7 +660,18 @@ _SWAPS = {"u": "v", "v": "u", "i": "j", "j": "i"}
 _MAX_SWAP_POSITIONS = 7
 
 
-def _oracle_letterforms(word):
+def _printed_consonant_v(printed):
+    """Positions of the printed word's "v"s that stand between two vowels.
+    The print's u served for both sounds inside a word (loue), so a v there
+    is the consonant as printed, never the vowel: the letterform search must
+    not make it u (loveth is not loueth, lieve not lieu).  A v the u/v rule
+    made from a printed u is not in it (bouillon is still found)."""
+    return {i for i in range(1, len(printed) - 1)
+            if printed[i] == "v" and printed[i - 1] in _VOWELS
+            and printed[i + 1] in _VOWELS}
+
+
+def _oracle_letterforms(word, printed=None):
     """u/v and i/j were positional variants of one letter in 1622, not
     different letters, so the modern form is recoverable by search rather than
     by rule: swap them and see which variant the dictionary knows.
@@ -673,6 +684,7 @@ def _oracle_letterforms(word):
     Returns None if nothing recognisable turns up, which is the common case
     for proper names and Latin -- hence "leave it alone" rather than "guess".
     """
+    printed_v = _printed_consonant_v(printed or word)
     positions = [i for i, ch in enumerate(word) if ch in _SWAPS]
     if not positions or len(positions) > _MAX_SWAP_POSITIONS:
         return None
@@ -682,7 +694,7 @@ def _oracle_letterforms(word):
         nxt = set()
         for w in frontier:
             for i in positions:
-                if w[i] not in _SWAPS:
+                if w[i] not in _SWAPS or i in printed_v:
                     continue
                 cand = w[:i] + _SWAPS[w[i]] + w[i + 1:]
                 if cand not in seen:
@@ -712,8 +724,11 @@ def _fix_archaic_verb_root(word):
             new_root = MANUAL.get(root)
             if new_root is None:
                 r = _fix_silent_e(_fix_i_j(_fix_u_v(root)))
-                if not _dict_known(r):
-                    r = _oracle_letterforms(r) or r
+                # -eth/-est took the place of a final e (love + -eth,
+                # invite + -eth): such a root is right as printed, and the
+                # letterform search must not make "invit" into "inuit"
+                if not _dict_known(r) and not _dict_known(root + "e"):
+                    r = _oracle_letterforms(r, root) or r
                 new_root = r
             if new_root != root:
                 return new_root + suf
@@ -737,7 +752,7 @@ def modernize_word_lower(word):
 
     new = _fix_silent_e(_fix_suffixes(_fix_i_j(_fix_u_v(word))))
     if not _dict_known(new):
-        new = _oracle_letterforms(new) or new
+        new = _oracle_letterforms(new, word) or new
     if new == word:
         new = _fix_archaic_verb_root(word)
     return new
