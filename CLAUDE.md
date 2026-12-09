@@ -97,6 +97,7 @@ overrides), so the ebook and the Typst chapters cannot drift apart.
     `epigraph[@rend="quote"]` / `q[@rend="quote"]` set as `#quote[...]`
   - a closer with a dateline or several signatories is set one line each,
     signatories first (orig layer: as printed)
+  - a closer of words only, no signature (Bunyan's "Amen."), a paragraph of its own
   - headings the edition adds (Brooks, `EDITION_HEADINGS`):
     `label[@type="head"][@n=level][@ana="#edition-only"]` before the block
     they stand over; the review's `=` lines below the file title

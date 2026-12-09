@@ -618,6 +618,9 @@ def div_blocks(r, div, level=2, lines=None):
         elif n == "closer":
             signed = c.find(T + "signed")
             if signed is None:
+                # a closer of words only, no signature (Bunyan's "Amen.", Edwards's
+                # "AMEN."): a paragraph of its own, as printed
+                add_block(r, lines, c, r.para(c))
                 continue
             his = [x for x in signed if local(x) == "hi"]
             if his and r.layer != "reg":
