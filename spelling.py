@@ -98,6 +98,9 @@ LATIN_SKIP = {
     # whole Latin runs, which handles the quotations; this list catches the
     # short fragments that sit inside an otherwise English note.
     "lege", "leges", "legis", "posse", "potest", "possunt",
+    # Latin and names the rules would turn into other English words ("naturale" -> "natural",
+    # Bañez's "Bannes" -> "banns"; Owen, A Day of Sacred Rest)
+    "naturale", "bannes", "tenuisse", "manasse",
     "ille", "illa", "illud", "illi", "illos", "illum",
     "habere", "habet", "habens", "facere", "facit", "faciendam",
     "parere", "parens", "dicere", "dicit", "dicas", "ferre", "fert",
@@ -753,6 +756,11 @@ def modernize_word_lower(word):
     new = _fix_silent_e(_fix_suffixes(_fix_i_j(_fix_u_v(word))))
     if not _dict_known(new):
         new = _oracle_letterforms(new, word) or new
+    # -sse -> -ss is the -nesse/-lesse habit; on a word the dictionary cannot vouch for afterwards it
+    # is Latin or a name ("subesse", "tenuisse", "Manasse"), and cutting its e only breaks it
+    if word.endswith("sse") and new == word[:-1] and not _dict_known(new) \
+            and not new.endswith(("ness", "less")):
+        return word
     if new == word:
         new = _fix_archaic_verb_root(word)
     return new
