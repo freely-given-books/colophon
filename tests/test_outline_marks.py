@@ -52,3 +52,14 @@ def test_figures():
     assert got[1] == ("point point1", "(1.) A sub-point.")
     assert got[3] == ("point point1", "(1.) Goold's second level.")
     assert got[4] == ("point point2", "[2.] His third.")
+
+
+def test_point_after_a_section_label():
+    # the mark goes after the print's section number, before the point it names
+    got = marked([(0, "§. 16 First, He considers."), (1, "§. 19 First, The Apostle."),
+                  (1, "§. 53 2. That one day."), (0, "§. 20 The foundation.")])
+    assert got[0] == ("point point0", '§. 16 <span class="omark">1.</span> '
+                      '<span class="smallcaps">First</span>, He considers.')
+    assert got[1] == ("point point1", '§. 19 <span class="omark">(1.)</span> First, The Apostle.')
+    assert got[2] == ("point point1", "§. 53 (2.) That one day.")
+    assert got[3] == (None, "§. 20 The foundation.")

@@ -75,14 +75,17 @@ ORDINAL_WORDS = {
 ROMAN = {"i": 1, "ii": 2, "iii": 3, "iv": 4, "v": 5, "vi": 6, "vii": 7, "viii": 8,
          "ix": 9, "x": 10, "xi": 11, "xii": 12, "xiii": 13, "xiv": 14, "xv": 15}
 
-# what may stand before a paragraph's number: margin notes and labels (any short
-# italic label, "Answ.", "Quest.", "Use.", unless the book's outline.json names its own)
+# what may stand before a paragraph's number: the print's section number run in ("§. 16
+# First, ...", "§. 53 2. That ...", "§. 29(2.) It ...": Owen's A Day of Sacred Rest), then
+# margin notes and labels (any short italic label, "Answ.", "Quest.", "Use.", unless the
+# book's outline.json names its own)
+SECTION = r"(?:§|Sect\.|SECT\.)\s?\.?\s?\d{1,3}(?!\d)\.?\s*"
 NOTE = r"#footnote\[(?:[^\[\]]|\[[^\]]*\])*\]\s*"
 LABEL = r"[A-Z][a-z]{0,6}\."
 
 
 def number_patterns(labels=None):
-    lead = rf"(?:{NOTE}|#emph\[(?:{'|'.join(map(re.escape, labels)) if labels else LABEL})\]\s*)*"
+    lead = rf"(?:{SECTION})?(?:{NOTE}|#emph\[(?:{'|'.join(map(re.escape, labels)) if labels else LABEL})\]\s*)*"
     return _patterns(lead)
 
 

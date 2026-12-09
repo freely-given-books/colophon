@@ -105,3 +105,24 @@ def test_unnumbered_override_and_deep_step():
     assert [r["level"] for r in rows] == [0, 1, 0, 1]
     assert [layout.level_em(k) for k in range(6)] == [0, 2, 4, 6, 7, 8]
     assert all(layout.em_level(layout.level_em(k)) == k for k in range(8))
+
+
+def test_point_after_a_section_label():
+    # Owen's A Day of Sacred Rest: a point run in after the print's section number ("§. 16
+    # First, ...", "§. 53 2. That ...", "§. 29(2.) It is ...") is a point like any other
+    assert outline.number("§. 16 First, He considers the church")[:2] == ("word", 1)
+    assert outline.number("§. 53 2. That one day in seven")[:2] == ("digit", 2)
+    assert outline.number("§. 29(2.) It is required")[:2] == ("paren", 2)
+    assert outline.number("§. 12(1) #emph[There are duties]")[:2] == ("paren", 1)
+    assert outline.number("§ 4 Secondly, The law")[:2] == ("word", 2)
+    assert outline.number("§. 55 #emph[An.] 1. It is hard")[:2] == ("digit", 1)
+    # the section number alone is not a point
+    assert outline.number("§. 1 How the creation of all things") is None
+    assert outline.number("§. 2. The renovation of all things") is None
+    assert outline.number("§. 55 #emph[An.] It is hard") is None
+    # (the third point long: three short points then "First" would be a retake of them)
+    text = ("== T\n\n§. 15 But we must consider the several rests: three of them.\n\n"
+            "§. 16 First, He considers the church.\n\n§. 17 Secondly, The church under the law.\n\n"
+            "§. 18 Thirdly, The Apostle proves" + " that there was yet a rest" * 15 + ".\n\n"
+            "§. 19 First, The Apostle showeth.\n\nSecondly, A point without a section number.\n")
+    assert [lvl for _t, lvl in levels(text)] == [0, 0, 0, 1, 1]

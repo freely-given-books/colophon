@@ -479,7 +479,9 @@ another page than its marker (Typst's widow control can carry the marker's
 line over after placing the note; a crowded page can push the note on), or broken over a page
 (`split_footnotes`: small lines at a page's foot, from the notes' left edge, over its first note; 0.77.1:
 lines that start in from that edge are a small two-column table's, Owen's antithesis in The Death of
-Death, which the template lets run over pages row by row, not a note's end), and lists
+Death, which the template lets run over pages row by row, not a note's end; 0.77.4: only lines under the page's
+last line of text are notes, so small type set in the text with text under it, Owen's inset arguments
+(D-019) in A Day of Sacred Rest, is not read as one), and lists
 page-fit faults (`page_layout_faults`, from each line's type size and weight by
 `pdftohtml -xml`): a heading left at a page's foot, alone or with one line of its
 text, and a chapter ending on one to four lines. Those are warnings ("page: ..."),
@@ -657,7 +659,9 @@ A 1 opens a level below; any other number carries on the deepest open level whos
 number comes just before it, preferring the same style (1. / (1.) / [1.] / First). A run of
 short points 1..k reopened one by one ("First, ... Fourthly." then "First, In general ...")
 is opened at its own level, unless its last point announces points of its own ("five chief
-subtleties"). A point opening in small capitals is a main head (top level). Unnumbered
+subtleties"). A point run in after the print's section number ("§. 16 First, ...", "§. 53 2.
+That ...", "§. 29(2.) It ...": Owen's A Day of Sacred Rest; `outline.SECTION`) is counted like any other,
+and the ebook's mark (and the books repository's `outline_marks.typ`) goes after the section number. A point opening in small capitals is a main head (top level). Unnumbered
 paragraphs follow the numbered one before them. `source/outline.json` holds what the counting
 cannot settle (`overrides`, `base`, `styles`, `labels`, `printed_heads`) and a `witness`: a
 later edition marking each level differently (Goold's Owen: 1. (1.) [1.] 1st. (1st.)), matched

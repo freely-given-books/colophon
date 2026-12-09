@@ -65,6 +65,17 @@ def words_of(pdf):
     return out
 
 
+def under_text(lines, body):
+    """The lower bound of a page's notes area: the foot of its last line of text (a line in
+    the text's type, not a page number alone), so small type set in the text with text under
+    it (an inset argument, D-019: Owen's A Day of Sacred Rest p. 179) is not read as notes."""
+    # (most of a line's words in the text's type: one tall Greek or Hebrew word in a note
+    # does not make it text)
+    text = [ln for ln in lines if ln and statistics.median(w[4] - w[2] for w in ln) >= 0.95 * body
+            and not re.fullmatch(r"\d+|[ivxlc]+", " ".join(w[0] for w in ln))]
+    return max((w[4] for ln in text for w in ln), default=0)
+
+
 def stray_footnotes(pdf):
     """Footnotes whose text is set on another page than their marker: [(n,
     note page, marker page)]. A note is a line at the foot of the page that
@@ -85,10 +96,11 @@ def stray_footnotes(pdf):
         if not pg:
             continue
         foot = 0.6 * max(w[4] for l in pg for w in l)
+        below = under_text(pg, body)
         for ln in pg:
             first = ln[0] if ln else None
-            if not first or first[2] < foot:
-                continue                        # not at the foot of the page
+            if not first or first[2] < foot or first[2] < below:
+                continue                        # not at the foot of the page, under the text
             m = re.match(r"\d+", first[0])
             if not m or first[4] - first[2] >= 0.95 * body:
                 continue                        # a note is set smaller than the text
@@ -160,7 +172,8 @@ def split_footnotes(pdf):
         if not lines:
             continue
         foot = 0.6 * max(w[4] for l in lines for w in l)
-        notes = [ln for ln in lines if ln[0][2] >= foot and
+        below = under_text(lines, body)
+        notes = [ln for ln in lines if ln[0][2] >= foot and ln[0][2] >= below and
                  max(w[4] - w[2] for w in ln) < 0.95 * body]
         if not notes:
             continue
