@@ -203,7 +203,7 @@ A book of daily readings (0.75.0; Spurgeon's Morning and Evening, the editor 202
 the default html for this book") also gets `<stem>-daily.html` per EPUB, Classic and Modern (`daily_reader.py`,
 `fgb.build_daily`, kind `daily` in `export.kind`): an EPUB is one when it has a `readings-MMDD-morning|evening`
 page for every day (`is_daily`). The page opens at today's reading (morning until 3 pm), with a
-Morning/Evening switch, previous/next day, a month-and-day calendar, a Today button, the prefaces, text size
+Morning/Evening switch, previous/next day, a month-and-day calendar (with its Today), "Back to today" under the date (no Today button in the bar, which was crammed on a phone; the editor, 2026-12-10), the prefaces, text size
 and theme, and a link to the full reader (contents and search). A Share button (0.77.0; the editor, 2026-12-08: "so people can easily share the devotional
 for the day"), in the bar and under each reading, shares the reading's own link (`#december-8-evening`, so it
 opens that day's reading, not the reader's today) with the title, date and verse as the message, by the

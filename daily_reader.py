@@ -2,7 +2,7 @@
 Morning and Evening) as one self-contained HTML page, <stem>-daily.html beside the reader.
 
 It opens on today's date (Morning until 3 pm, Evening after), with a Morning/Evening switch,
-previous/next day, a month-and-day picker, a Today button, and links (#march-14-evening) for
+previous/next day, a month-and-day picker (with Today), "Back to today" under the date, and links (#march-14-evening) for
 bookmarks and sharing. The paper/light/dark themes, text size and colours match colophon's
 epub_reader.py, and the settings are remembered in the browser (the page the editor approved,
 2026-12-06; its look and behaviour are unchanged).
@@ -272,14 +272,14 @@ main { max-width:36rem; margin:0 auto; padding:1.6rem 1.2rem 5rem; }
 #preface h2 { text-align:center; font-size:1.2em; margin:0 0 1.2em; }
 #preface p { margin:0 0 .4em; text-indent:1.3em; text-align:justify; hyphens:auto; }
 #preface .back { color:var(--accent); font-size:15px; margin-bottom:1.2rem; }
-@media (max-width:480px) { #reading p, #preface p { text-align:left; } :root { --size:18px; } main { padding:1rem 1rem 4rem; } #date { font-size:1.3em; } }
+@media (max-width:480px) { #reading p, #preface p { text-align:left; } :root { --size:18px; } main { padding:1rem 1rem 4rem; } #date { font-size:1.3em; }
+  #bar { padding:.3rem .5rem; gap:.1rem; } #bar button { padding:.35rem .5rem; } }
 </style>
 </head>
 <body>
 <div id="bar">
   <span class="title">%NAME%</span>
   <span class="grow"></span>
-  <button id="todaybtn" title="Go to today’s reading">Today</button>
   <button id="sharebtn" title="Share this reading" aria-label="Share this reading"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></button>
   <button id="setbtn" title="Text size, theme and prefaces" aria-label="Settings">Aa</button>
 </div>
@@ -405,7 +405,6 @@ document.getElementById("scrim").onclick = () => { closePicker(); closeShare(); 
 document.getElementById("months").onclick = e => { const b = e.target.closest("button"); if (b) { pickMonth = +b.dataset.m; drawPicker(); } };
 document.getElementById("days").onclick = e => { const b = e.target.closest("button"); if (b) { closePicker(); go(+b.dataset.i, half); } };
 document.getElementById("pickToday").onclick = () => { closePicker(); const t = today(); go(t.i, t.h); };
-document.getElementById("todaybtn").onclick = () => { const t = today(); go(t.i, t.h); };
 document.getElementById("prev").onclick = () => go(cur - 1, half);
 document.getElementById("next").onclick = () => go(cur + 1, half);
 document.getElementById("half").onclick = e => { const b = e.target.closest("button"); if (b) show(cur, b.dataset.h); };
