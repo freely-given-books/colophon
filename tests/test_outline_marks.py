@@ -29,11 +29,12 @@ def marked(paras):
 
 def test_marks_by_level():
     got = marked([(0, "First, The will."), (1, "First, That which."), (1, "<em>Secondly,</em> More."),
-                  (2, "First, Deeper."), (0, "Secondly, Again."), (1, "Lastly, An end.")])
+                  (2, "First, Deeper."), (0, "Secondly, Again."), (1, "First, Under it."),
+                  (1, "Lastly, An end.")])
     assert [c for c, _ in got] == ["point point0", "point point1", "point point1", "point point2",
-                                   "point point0", "point point1"]
+                                   "point point0", "point point1", "point point1"]
     marks = [t.split("</span>")[0].split(">")[-1] for _, t in got]
-    assert marks == ["1.", "(1.)", "(2.)", "[1.]", "2.", "(1.)"]
+    assert marks == ["1.", "(1.)", "(2.)", "[1.]", "2.", "(1.)", "(2.)"]
     assert '<span class="smallcaps">First</span>,' in got[0][1]
     assert got[2][1].endswith("<em>Secondly,</em> More.")
 
@@ -63,3 +64,10 @@ def test_point_after_a_section_label():
     assert got[1] == ("point point1", '§. 19 <span class="omark">(1.)</span> First, The Apostle.')
     assert got[2] == ("point point1", "§. 53 (2.) That one day.")
     assert got[3] == (None, "§. 20 The foundation.")
+
+
+def test_lastly_alone_is_unmarked():
+    # a "Lastly" with no point counted before it at its level closes the paragraphs before it,
+    # it is not a list's first item (A Day of Sacred Rest I §6; the editor, 2026-12-09)
+    got = marked([(0, "First, The will."), (1, "Lastly, An end.")])
+    assert got[1][0] is None
