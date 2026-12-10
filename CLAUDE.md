@@ -686,7 +686,8 @@ Below the third level the step is 1em, not 2 (`layout.level_em`). A book may ins
 `tei_to_html.mark_point` puts `1.` / `(1.)` / `[1.]` before a paragraph that opens with an ordinal
 word (the top level's ordinal in small capitals, a little space before each point), and the print
 book file does the same with the books repository's `scripts/outline_marks.typ`. The marks are
-the edition's: chapters/typ and the TEI keep the levels as before. Checked 2026-11-08: Watson's 269 hand-set
+the edition's: chapters/typ and the TEI keep the levels as before. A "Lastly" with no point counted before it at its level (0.79.0; Owen's A Day of Sacred Rest I §6,
+closing §§ 2-6, which the print does not number) is left unmarked, never "1."; the print's script does the same. Checked 2026-11-08: Watson's 269 hand-set
 levels reproduced exactly from his 13 overrides (without them, 2 wrong levels go unflagged);
 Owen's Indwelling Sin with Goold as witness: 270 points, 8 to settle; with 16 headings in
 Owen's words over chapters 7-10 and 13, every chapter within three levels.
