@@ -212,6 +212,11 @@ def diagram_lists(body):
 # indent), which edition_blocks turns into the markup the Classic ebook gives the same blocks
 LAYOUT_SHOW = (
     '#let fgb-styled = [#set text(red); x].func()\n'
+    # a #quote is a block quotation, as the print templates set it (QUOTE_BLOCK) and the Classic
+    # ebook its quote: <blockquote><p>. Typst's HTML export sets an inline quote and adds its own
+    # quotation marks, which doubled the text's own ("““Lie passive ...””") in every Modern ebook
+    '#show quote: it => html.elem("blockquote", if it.body.func() == [].func() and '
+    'it.body.children.any(c => c.func() == parbreak) { it.body } else { html.elem("p", it.body) })\n'
     '#show pad: it => html.elem("div", attrs: (class: "fgb-pad", "data-em": str(it.left.length.em)), it.body)\n'
     '#show align: it => html.elem("div", attrs: (class: "fgb-align", "data-align": repr(it.alignment)), it.body)\n'
     '#show v: it => html.elem("div", attrs: (class: "space"))\n'
