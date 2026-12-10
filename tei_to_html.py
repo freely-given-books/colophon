@@ -180,6 +180,10 @@ def mark_point(lvl, t, counts):
     key = m.group(2).lower() if m else None
     if key in outline.ORDINAL_WORDS or key == "lastly":
         k = min(lvl, len(POINT_MARKS) - 1)
+        if key == "lastly" and not counts[k]:
+            # a "Lastly" with no point counted before it at its level closes a run the print does
+            # not number (Owen's §§ 2-6 of controversies, A Day of Sacred Rest I §6): never "1."
+            return None, t
         n = counts[k] + 1 if key == "lastly" else outline.ORDINAL_WORDS[key]
         counts[k:] = [n] + [0] * (len(counts) - k - 1)
         word = f'<span class="smallcaps">{m.group(2)}</span>' if lvl == 0 else m.group(2)
