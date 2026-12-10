@@ -42,7 +42,17 @@ again. Books move on one at a time; none drops out of a release for it.
                                  that the book has changed since; --clear
                                  takes it back; --modern for the Modern
                                  English edition
-  ./fgb release adopt URL        freeze what the files Worker at URL serves
+  ./fgb release lock BOOK --reason TEXT
+                                 the editor locks a signed edition (it is
+                                 printed; no more edits until a reprint is
+                                 worth it): books/publishing.toml records
+                                 locked (the date) and locked_reason, sign
+                                 refuses it, status shows it with its count
+                                 of books/pending-edits/ entries, and the
+                                 site marks it ready for audio; --modern for
+                                 the Modern English edition
+  ./fgb release unlock BOOK      takes the lock back (--modern likewise)
+  ./fgb release adopt URL       freeze what the files Worker at URL serves
                                  for every download of the last published
                                  release (origin/stable's catalog.json) in
                                  dist/release/.built (--out DIR: DIR/.built),
@@ -1011,6 +1021,114 @@ def cmd_ready(a):
     return 0
 
 
+# -- locked editions ----------------------------------------------------------
+# The editor locks an edition once it is printed (2026-12-10): no edits to it
+# until enough fixes have accrued to be worth a reprint. Found fixes wait in
+# books/pending-edits/<author>--<book>.toml ([[edit]] entries, each naming its
+# edition), outside the book folders; at unlock they are applied in one PR and
+# the editor signs a whole version. A locked edition is ready for audio (its
+# wording will not change), so export marks it audioReady.
+
+def publishing_entry(s):
+    if not PUBLISHING.exists():
+        return {}
+    return tomllib.loads(PUBLISHING.read_text(encoding="utf-8")).get(s["unit"], {})
+
+
+def lock_of(s):
+    """{"date", "reason"} when the editor has locked this edition."""
+    p = publishing_entry(s)
+    if not p.get("locked"):
+        return None
+    return {"date": str(p["locked"]), "reason": p.get("locked_reason", "")}
+
+
+def pending_file(s):
+    return REPO / "books" / "pending-edits" / (s["slug"].replace("/", "--") + ".toml")
+
+
+def pending_edits(s):
+    """The edition's entries in its book's pending-edits file (an entry with
+    no edition is the Classic's)."""
+    f = pending_file(s)
+    if not f.exists():
+        return []
+    try:
+        data = tomllib.loads(f.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError as e:
+        sys.exit(f"{f.relative_to(REPO)}: {e}")
+    return [e for e in data.get("edit", []) if e.get("edition", CLASSIC) == s["edition"]]
+
+
+def lock_note(s, lock=None):
+    lock = lock or lock_of(s)
+    n = len(pending_edits(s))
+    return f"locked since {lock['date']} ({n} pending edit{'' if n == 1 else 's'})"
+
+
+def set_unit_keys(key, drop, add):
+    """In books/publishing.toml's table for the unit `key`: remove the lines
+    setting the keys in `drop`, then put the lines `add` at the table's head
+    (the table made when it is missing and `add` has lines). True if the
+    table exists afterwards."""
+    head = f'["{key}"]'
+    lines = PUBLISHING.read_text(encoding="utf-8").split("\n") if PUBLISHING.exists() else []
+    if head not in lines:
+        if not add:
+            return False
+        while lines and not lines[-1].strip():
+            lines.pop()
+        lines += ["", head]
+    i = lines.index(head) + 1
+    while i < len(lines) and not lines[i].startswith("["):
+        if re.match(r"(%s)\s*=" % "|".join(map(re.escape, drop)), lines[i]):
+            del lines[i]
+            continue
+        i += 1
+    at = lines.index(head) + 1
+    lines[at:at] = add
+    PUBLISHING.write_text("\n".join(lines).rstrip("\n") + "\n", encoding="utf-8")
+    return True
+
+
+def cmd_lock(a):
+    """lock / unlock: the editor's "no more edits to this edition until a
+    reprint" (books/publishing.toml's locked and locked_reason)."""
+    d = fgb.find_book(a.book, volumes_too=True)
+    not_part_of_whole(d)
+    s = state(d, edition_of(a, d))
+    key = s["unit"]
+    was = lock_of(s)
+    if a.action == "unlock":
+        if not was:
+            print(f"{key}: not locked")
+            return 0
+        set_unit_keys(key, ("locked", "locked_reason"), [])
+        n = len(pending_edits(s))
+        print(f"{key}: unlocked (locked since {was['date']}); {n} pending "
+              f"edit{'' if n == 1 else 's'} in {pending_file(s).relative_to(REPO)} to apply "
+              f"in one PR, then a whole version: ./fgb release sign {s['slug']}"
+              f"{' --modern' if s['edition'] == MODERN else ''} "
+              f"({PUBLISHING.relative_to(REPO)}; commit it)")
+        return 0
+    if not s.get("tags"):
+        sys.exit(f"{key}: never signed off; only a signed edition can be locked")
+    if not a.reason:
+        sys.exit("lock: give --reason (what was printed, e.g. \"printed: Lulu revision 2\")")
+    if was:
+        sys.exit(f"{key}: locked already, since {was['date']} ({was['reason']})")
+    set_unit_keys(key, ("locked", "locked_reason"),
+                  [f'locked = "{datetime.date.today()}"',
+                   f"locked_reason = {json.dumps(a.reason, ensure_ascii=False)}"])
+    t = s["tag"]
+    print(f"{key}: locked at {t['version']}" +
+          ("" if s["holds"] else f" (its last sign-off; {len(s.get('changed', []))} file(s) "
+           "changed since, which no release carries while it is locked)") +
+          f"; fixes found now go in {pending_file(s).relative_to(REPO)}; ready for audio "
+          f"({PUBLISHING.relative_to(REPO)}; commit it)")
+    return 0
+
+
 def cmd_status(a):
     books = candidates()
     if not books:
@@ -1031,7 +1149,10 @@ def cmd_status(a):
             what = f"held back {t['version']}: " + "; ".join(s["problems"])
         else:
             what = "not signed off"
-        if not s["done"]:
+        lock = lock_of(s)
+        if lock:
+            what += f"; {lock_note(s, lock)}"
+        elif not s["done"]:
             what += ready_note(s)
         print(f"  {s['name']:58} {what}")
         for m in s.get("made_from", []):
@@ -1041,7 +1162,11 @@ def cmd_status(a):
                    "" if m["exists"] else ": no such sign-off"))
         for f in s.get("changed", [])[:8]:
             print(f"      changed: {f}")
-        if gh and t and s.get("changed"):
+        if gh and lock and s.get("changed"):
+            print(f"::warning::{s['name']} is locked since {lock['date']} "
+                  f"({lock['reason']}): no edits to it until a reprint; put fixes in "
+                  f"{pending_file(s).relative_to(REPO)} instead")
+        elif gh and t and s.get("changed"):
             print(f"::warning::{s['name']} changed since its sign-off "
                   f"({t['tag']}); the next release carries its signed version until it "
                   "is signed off again")
@@ -1488,6 +1613,13 @@ def cmd_sign(a):
     not_part_of_whole(d)
     edition = edition_of(a, d)
     s = state(d, edition)
+    lock = lock_of(s)
+    if lock:
+        sys.exit(f"{s['name']} is {lock_note(s, lock)}: {lock['reason'] or 'no reason given'}. "
+                 "No version of a locked edition is signed, whole or point. To make a "
+                 f"reprint: ./fgb release unlock {s['slug']}"
+                 f"{' --modern' if edition == MODERN else ''}, apply its pending edits "
+                 f"({pending_file(s).relative_to(REPO)}) in one PR, then sign a whole version")
     if a.point and a.version:
         sys.exit("give a version or --point, not both")
     # each edition counts its own versions (the Modern is a Lulu book of its own)
@@ -2705,5 +2837,6 @@ def main(a):
         except packages.PackageError as e:
             sys.exit(f"fgb: {e}")
     fn = {"status": cmd_status, "record": cmd_record, "sign": cmd_sign,
-          "make": cmd_make, "ready": cmd_ready, "adopt": cmd_adopt}[a.action]
+          "make": cmd_make, "ready": cmd_ready, "adopt": cmd_adopt,
+          "lock": cmd_lock, "unlock": cmd_lock}[a.action]
     sys.exit(fn(a) or 0)

@@ -1175,7 +1175,8 @@ def main():
     p.set_defaults(fn=cmd_changes)
     p = sub.add_parser("release", help="done books and releases of them (release.py)")
     p.add_argument("action", nargs="?", default="status",
-                   choices=("status", "record", "sign", "ready", "make", "adopt"))
+                   choices=("status", "record", "sign", "ready", "lock", "unlock", "make",
+                            "adopt"))
     p.add_argument("book", nargs="?", help="the book (adopt: the files Worker's URL)")
     p.add_argument("version", nargs="?", help="sign: the version (default: one past the last)")
     p.add_argument("--check", action="store_true",
@@ -1186,9 +1187,11 @@ def main():
                    "between Lulu revisions")
     p.add_argument("--clear", action="store_true",
                    help="ready: take back an earlier \"ready to sign\"")
+    p.add_argument("--reason", help="lock: why the edition is locked "
+                   "(e.g. \"printed: Lulu revision 2\")")
     p.add_argument("--modern", action="store_true",
-                   help="sign, ready: the book's (or print volume's) Modern English edition, "
-                   "released on its own (tags <author>/<book>/modern/vN, its own Lulu "
+                   help="sign, ready, lock, unlock: the book's (or print volume's) "
+                   "Modern English edition, released on its own (tags <author>/<book>/modern/vN, its own Lulu "
                    "revisions)")
     p.add_argument("--out", help="make, adopt: folder for the release and its store "
                    "(default: dist/release/)")

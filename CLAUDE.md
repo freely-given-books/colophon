@@ -352,6 +352,19 @@ does not take its book's `site_books`.
 (every later text change means re-recording); otherwise `false`. A Modern English edition has its own
 (it does not take its book's). Not a gate.
 
+**Locked editions** (0.80.0; the editor, 2026-12-10: "stop editing this book until it gets enough errors
+that it gets a worthy update. This includes ebooks"): once an edition is printed, `./fgb release lock BOOK
+[--modern] --reason TEXT` writes `locked = "YYYY-MM-DD"` and `locked_reason` under its unit in
+`books/publishing.toml` (`unlock` takes them out). Per edition, as Classic and Modern are separate units and Lulu
+books; only an edition with a sign-off tag can be locked. While locked, `sign` refuses it, whole or point
+version, naming the date, reason and the count of pending edits; `status` shows "locked since DATE (N pending
+edits)", and in CI a change to its files since its sign-off is a `::warning::` naming the lock. Pending edits
+are `[[edit]]` entries in `books/pending-edits/<author>--<book>.toml` (one file per book; each entry's `edition`,
+`classic` by default, says whose it is; `pending_edits`); at unlock they are applied in one PR and the editor signs
+a whole version, a reprint. A locked edition's site.json `audioReady` is `true` (`export.audio_ready`: `locked`
+or `audio_ready = true`); a Modern does not take its book's lock. `make` releases it as before: its last signed
+version, from the frozen files.
+
 `make` also records each print book's facts in `catalog.json` (`printfacts.py`, 0.63.0), so a
 site never opens the PDFs: an interior PDF's file record gets `print` (`pages`, `width`,
 `height` in inches), a cover PDF's gets `wrap` (`spine` in inches, the spine's average

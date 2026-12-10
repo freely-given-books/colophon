@@ -66,8 +66,8 @@ the owner the plan (which books change, which are new) before writing.
   published), `description` (a sentence or two for readers; a book in volumes may also give each
   edition its own `description`, what that volume holds), `tags` ("classic", or
   "modernized" for a Modern English edition), `audioReady` (`true` only when the
-  editor has called this edition's wording final, ready to be recorded; `false` until
-  then), `pages` (each
+  editor has called this edition's wording final, ready to be recorded, or has locked
+  it; `false` until then), `pages` (each
   print PDF's page count), `lulu` (the paperback's Lulu page; a list, one per
   volume, for a book in volumes; `""` = none yet), `note` (anything particular
   to this book's import: follow it), `files`. `print_volumes`: paperbacks that
@@ -279,11 +279,18 @@ def site_books(b, p, editions, modern):
                     "version": b["version"], "summary": desc,
                     "year": sb.get("year", p.get("year")), "description": desc,
                     "tags": p.get("tags", ["modernized" if modern else "classic"]),
-                    "audioReady": p.get("audio_ready") is True,
+                    "audioReady": audio_ready(p),
                     "note": p.get("note", ""),
                     "editions": [{**{k: v for k, v in ed.items() if k != "description"},
                                   "slug": sb["slug"], "volume": None, "files": files}]})
     return out
+
+
+def audio_ready(p):
+    """A unit's audioReady: the editor's audio_ready = true, or the edition
+    locked (printed, its wording settled until a reprint; the editor,
+    2026-12-10: "a good time too then to get Michael's ready for audio")."""
+    return p.get("audio_ready") is True or bool(p.get("locked"))
 
 
 def site_manifest(rel):
@@ -374,8 +381,9 @@ def site_manifest(rel):
                       # ready for audio: publishing.toml's audio_ready, set by the editor
                       # when the wording is final (card #236, 2026-12-07); every book says
                       # so, false until then. Its own unit's: a Modern English edition does
-                      # not take its book's (another wording, recorded on its own)
-                      "audioReady": p.get("audio_ready") is True,
+                      # not take its book's (another wording, recorded on its own). A locked
+                      # edition (release.py's lock, 2026-12-10) is ready too
+                      "audioReady": audio_ready(p),
                       "note": p.get("note", ""), "editions": editions})
     data = {"schema": 1, "release": cat["release"],
             "download": f"{files_url()}/r/{cat['release']}/",
