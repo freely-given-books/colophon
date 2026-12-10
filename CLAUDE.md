@@ -154,7 +154,7 @@ the header says the TEI is paragraph-faithful. A modern text sets
 `MODERNIZE = False` (no early-modern spelling or case rules) and
 `TYPOGRAPHY = True` (ASCII quotes curled as Typst curls them, `--` as
 `DASH`, as `#auto` punctuation readings), and `QUOTE_BLOCK = True` when
-the print template sets `#quote` as a block (the ebook uses `<blockquote>`).
+the print template sets `#quote` as a block (the ebook uses `<blockquote>`). A Modern English ebook, made from `chapters/modern` by Typst's HTML export, sets every `#quote` as `<blockquote><p>` too (`tei_epub.LAYOUT_SHOW`; before, Typst set it inline with quotation marks of its own, doubling the text's: "““Lie passive ...””" in Morning and Evening, the editor 2026-12-10, and in every Modern with block quotations).
 
 *The Pilgrim's Progress* (`.../b/bunyan/pilgrim.xml`, both parts) added:
 div2/div3 → nested `div[@type="section"]` (the layout cuts files from
