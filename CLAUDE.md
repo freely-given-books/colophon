@@ -506,7 +506,7 @@ line over after placing the note; a crowded page can push the note on), or broke
 lines that start in from that edge are a small two-column table's, Owen's antithesis in The Death of
 Death, which the template lets run over pages row by row, not a note's end; 0.77.4: only lines under the page's
 last line of text are notes, so small type set in the text with text under it, Owen's inset arguments
-(D-019) in A Day of Sacred Rest, is not read as one), and lists
+(D-019) in A Day of Sacred Rest, is not read as one; 0.80.1: a line opening with a verse, "4:10", the end of "Heb 4:10" carried over in Owen's argument at the foot of the Modern's p. 211, is no note's number), and lists
 page-fit faults (`page_layout_faults`, from each line's type size and weight by
 `pdftohtml -xml`): a heading left at a page's foot, alone or with one line of its
 text, and a chapter ending on one to four lines. Those are warnings ("page: ..."),
