@@ -178,13 +178,14 @@ def split_footnotes(pdf):
         if not notes:
             continue
         # a note opens with its number, or its printed mark (note[@rend="mark"]),
+        # never with a verse ("4:10", the end of "Heb 4:10" carried to a line of its own),
         # which is read as a line of its own beside the note's first words
         stars = [ln[0] for ln in notes if [w[0] for w in ln] == ["*"]]
         notes = sorted((ln for ln in notes if [w[0] for w in ln] != ["*"]), key=lambda ln: ln[0][2])
         starred = {id(ln) for ln in notes
                    if any(abs(st[2] - ln[0][2]) < 3 and st[1] < ln[0][1] for st in stars)}
         first_num = next((k for k, ln in enumerate(notes) if id(ln) in starred or
-                          re.match(r"(\d+|\*)\D", ln[0][0] + " ")
+                          re.match(r"(\d+|\*)[^\d:]", ln[0][0] + " ")
                           and not re.fullmatch(r"\d+", " ".join(w[0] for w in ln))), None)
         before = notes[:first_num] if first_num is not None else []
         # the page number alone is not a note; the lines must sit just above the

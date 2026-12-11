@@ -139,3 +139,17 @@ def test_broken_note_under_the_text_still_found(monkeypatch):
           note_line(369, "1", "Another", "note", "begins", "here")]
     boxes(monkeypatch, [p])
     assert print_check.split_footnotes("x.pdf") == [(1, "the command of the Sabbath, Exod")]
+
+
+def test_a_verse_opening_a_line_is_no_note_number(monkeypatch):
+    # A Day of Sacred Rest, Modern p. 211: Exercitation V's argument set small down to the
+    # page's foot (a chapter opening, no text under it); a line opening "4:10" (Heb 4:10
+    # carried over) is no note's number, and the lines over it no note's end
+    # (the type sizes measured over the book: a page of text before it)
+    text = [body_line(60 + 12 * r, "plain", "words", "of", "the", "text") for r in range(24)]
+    p = [body_line(60 + 12 * r, "plain", "words", "of", "the", "text") for r in range(4)]
+    p += [note_line(330 + 9 * r, "and", "its", "rest.", "(18)", "The", "church") for r in range(3)]
+    p += [note_line(357, "4:10", "(21)", "This", "further", "proved"),
+          note_line(366, "works", "were", "by", "which", "the", "church")]
+    boxes(monkeypatch, [text, p])
+    assert print_check.split_footnotes("x.pdf") == []
