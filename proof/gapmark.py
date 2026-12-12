@@ -25,7 +25,9 @@ from pathlib import Path
 
 from proof import ollama_url
 
-MODEL = "qwen3.8:27b"
+# Qwen 4 since 0.82.0 (the editor, 2026-12-12): on the planted-slip benchmark (the 1689 Confession,
+# 9 slips) its top 15% covered 8 against Qwen 3.8 27B's 7, in 13 minutes against 25
+MODEL = "qwen4:latest"
 SMALL = set("""a an the and or of to in on at by for from with not no nor but if is it its be he
 him his her she they them then than that this these those there their we us our you ye your
 was were are am has had have do did doth hath shall should will would may might can could must
