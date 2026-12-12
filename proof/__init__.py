@@ -4,10 +4,13 @@ The proofread of an edition's chapters, as decided with the editor on
 for a full read by Claude at about five times the tokens):
 
   1. proofread.py  a local model (Ollama) reads the chapters for small-word
-                   slips and flags them: Qwen 3.8 27B, thinking on, the
-                   "focus" prompt, 100-word chunks (17/20 alone, no false
-                   alarms)
-  2. gapmark.py    the same model scores every word for how unlikely it is
+                   slips and flags them: Qwen 4 (35B-A3B) since 2026-12-12,
+                   thinking on, its own prompt, 100-word chunks, a failed
+                   chunk asked again with thinking off (The Young Man's
+                   Guide: 25 real corrections in 55 min, against Qwen 3.8
+                   27B's 17 in 101 min, which had 17/20 planted slips on
+                   Sinners with the "focus" prompt)
+  2. gapmark.py    Qwen 3.8 27B scores every word for how unlikely it is
                    in context (top-20 next-word log-probabilities)
   3. a reader settles every flag of 1. against the sources
   4. marked.py     the sentences to read: the top 15% of the text by the

@@ -653,10 +653,20 @@ The policy decided with the editor on 2026-10-25 (`proof/__init__.py`),
 on a local model through Ollama ($FGB_OLLAMA), GPU jobs one at a time:
 
 ```sh
-./fgb proof BOOK work/<book>/proof/qwen.jsonl       # Qwen 3.8 27B flags small-word slips
+./fgb proof BOOK work/<book>/proof/qwen.jsonl       # Qwen 4 flags small-word slips
 ./fgb gapmark BOOK work/<book>/proof/gapmark.json   # every word scored
 ./fgb marked work/<book>/proof/gapmark.json work/<book>/proof/read.txt
 ```
+
+The flagging model is Qwen 4 (`qwen4:latest`, 35B-A3B) since 0.81.0 (the editor, 2026-12-12, card
+#269): on The Young Man's Guide it found 25 real corrections in 55 minutes against Qwen 3.8 27B's 17
+in 101, every flag of both settled on the page. It needs its own prompt (`QWEN4_PROMPT`: the period's
+grammar is never a slip, flag only what is plainly broken, judge only the passage and never recall
+the book: on a text it knows it otherwise spends its whole answer recalling the "original" and
+returns nothing), `NUM_PREDICT` 8192, and a chunk whose answer still fails is asked again with
+thinking off (`"retry": "think off"` on its line). `--model qwen3.8:27b` keeps the focus prompt it
+was measured with; the gap marker stays on the 27B. The benchmark runs and prompts are in the books
+repository's work/qwen4-bench.
 
 A reader settles every flag against the sources, then reads `read.txt`:
 the top 15% of sentences by the marker's score and a random 5% of the rest
