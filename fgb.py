@@ -1275,7 +1275,7 @@ def main():
                        "model (proof/gapmark.py)")
     p.add_argument("book")
     p.add_argument("out", metavar="OUT.json")
-    p.add_argument("--model", default=None, help="default: qwen3.8:27b")
+    p.add_argument("--model", default=None, help="default: qwen4:latest")
     p.add_argument("--files", help="only these files (a.typ,b.typ)")
     p.set_defaults(fn=cmd_gapmark)
     p = sub.add_parser("marked", help="the sentences to read, from the gap marker's "

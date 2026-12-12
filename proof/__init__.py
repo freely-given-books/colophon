@@ -10,7 +10,8 @@ for a full read by Claude at about five times the tokens):
                    Guide: 25 real corrections in 55 min, against Qwen 3.8
                    27B's 17 in 101 min, which had 17/20 planted slips on
                    Sinners with the "focus" prompt)
-  2. gapmark.py    Qwen 3.8 27B scores every word for how unlikely it is
+  2. gapmark.py    Qwen 4 scores every word (since 0.82.0: 8/9 planted slips
+                   in the top 15% in 13 min, against the 27B's 7/9 in 25) for how unlikely it is
                    in context (top-20 next-word log-probabilities)
   3. a reader settles every flag of 1. against the sources
   4. marked.py     the sentences to read: the top 15% of the text by the

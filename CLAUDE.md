@@ -665,7 +665,8 @@ grammar is never a slip, flag only what is plainly broken, judge only the passag
 the book: on a text it knows it otherwise spends its whole answer recalling the "original" and
 returns nothing), `NUM_PREDICT` 8192, and a chunk whose answer still fails is asked again with
 thinking off (`"retry": "think off"` on its line). `--model qwen3.8:27b` keeps the focus prompt it
-was measured with; the gap marker stays on the 27B. The benchmark runs and prompts are in the books
+was measured with. The gap marker moved to Qwen 4 too in 0.82.0: on the planted Confession its top 15%
+covered 8 of 9 slips against the 27B's 7, in 13 minutes against 25 (`./fgb gapmark --model` keeps either). The benchmark runs and prompts are in the books
 repository's work/qwen4-bench.
 
 A reader settles every flag against the sources, then reads `read.txt`:
