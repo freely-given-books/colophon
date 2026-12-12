@@ -1262,7 +1262,8 @@ def main():
                        "chapters/typ (proof/proofread.py)")
     p.add_argument("book")
     p.add_argument("out", metavar="OUT.jsonl")
-    p.add_argument("--model", default=None, help="default: the policy's, qwen3.8:27b")
+    p.add_argument("--model", default=None, help="default: the policy's, qwen4:latest "
+                   "(qwen3.8:27b keeps its own prompt)")
     p.add_argument("--general", action="store_true", help="the wider prompt, not the small-word one")
     p.add_argument("--no-think", action="store_true", help="thinking off")
     p.add_argument("--chunk", type=int, default=100, help="words a request (default 100)")

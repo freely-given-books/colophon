@@ -50,3 +50,35 @@ def test_marked_ties(tmp_path):
                                ["of", -9.0, None, -15.0], ["spoke.", -1.0, None, -15.0]]}
     top, *_ = marked.choose(data, share=0.5, sample=0.0, seed=7)
     assert [s[1] for s in top] == [4]
+
+
+def test_prompt_for():
+    from proof import proofread
+    assert proofread.MODEL.startswith("qwen4")
+    assert proofread.prompt_for("qwen4:latest") is proofread.QWEN4_PROMPT
+    assert proofread.prompt_for("qwen3.8:27b") is proofread.FOCUS_PROMPT   # as it was measured
+    assert proofread.prompt_for("qwen4:latest", focus=False) is proofread.PROMPT
+    p = proofread.QWEN4_PROMPT.format(book="B", text="T")
+    assert "{" not in p.split("Answer with JSON")[0] and "never recall" not in p  # formats cleanly
+    assert "Do not try to recall this book" in p
+
+
+def test_retry_think_off(tmp_path, monkeypatch):
+    """A chunk whose answer fails (thinking ran out of room) is asked again with thinking off."""
+    from argparse import Namespace
+    from proof import proofread
+    (tmp_path / "chapter-01.typ").write_text(PARA)
+    calls = []
+
+    def ask(model, text, book, focus=True, think=True):
+        calls.append(think)
+        if think:
+            return "", 0, 1.0                    # no answer: json.loads fails
+        return json.dumps({"flags": [{"quote": "He that believeth", "issue": "x"}]}), 0, 1.0
+    monkeypatch.setattr(proofread, "ask", ask)
+    out = tmp_path / "out.jsonl"
+    proofread.main(Namespace(out=str(out), files=None, chunk=100, model="qwen4:latest",
+                             general=False, no_think=False), tmp_path, "a book")
+    rec = json.loads(out.read_text().splitlines()[0])
+    assert calls == [True, False]
+    assert rec["retry"] == "think off" and rec["flags"][0]["found"] is True
