@@ -594,7 +594,11 @@ class HtmlR(R):
         title = f["title"]
         out = [f'<section id="{ident}">']
         if title:
-            out.append(f"<h3>{html.escape(title, quote=False)}</h3>")
+            # EPUB["toc_short"] (0.83.0): the ebook's contents name the file by its short title
+            # ("Chapter XII: Rash Anger"), as the print's contents do, the heading itself unchanged
+            short = f.get("short") if (getattr(self, "settings", {}).get("EPUB") or {}).get("toc_short") else None
+            attr = f' data-toc="{html.escape(short)}"' if short and short != title else ""
+            out.append(f"<h3{attr}>{html.escape(title, quote=False)}</h3>")
         if f.get("kicker"):
             out.append(f'<p class="kicker">{html.escape(f["kicker"], quote=False)}</p>')
         subs = layout.subtitles(f)

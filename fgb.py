@@ -64,6 +64,7 @@ has to remember options:
           "cover": "cover.typ",           # or an image; a .typ cover's
           "css": [...], "before": [...],  # front panel is rendered
           "after": [...], "toc_depth": 4, # paths from the book folder
+          "toc_short": True,            # the ebook contents use each layout file's short title
           "volumes": [{"files": ["vol-1/"], "title": ..., "file": ...,
                        "cover": ..., "front": ...,
                        "modern": {...}}, ...],  # one EPUB each (and its
