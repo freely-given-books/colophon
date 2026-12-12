@@ -594,7 +594,14 @@ class HtmlR(R):
         title = f["title"]
         out = [f'<section id="{ident}">']
         if title:
-            out.append(f"<h3>{html.escape(title, quote=False)}</h3>")
+            # EPUB["toc_short"] (0.83.0): the ebook's contents name the file by its short title
+            # ("Chapter XII: Rash Anger"), as the print's contents do, the heading itself unchanged
+            short = f.get("short") if getattr(self, "settings", {}).get("TOC_SHORT") else None
+            attr = f' data-toc="{html.escape(short)}"' if short and short != title else ""
+            # a layout file's "short_modern": the Modern English edition's own short title
+            if short and f.get("short_modern"):
+                attr += f' data-toc-modern="{html.escape(f["short_modern"])}"'
+            out.append(f"<h3{attr}>{html.escape(title, quote=False)}</h3>")
         if f.get("kicker"):
             out.append(f'<p class="kicker">{html.escape(f["kicker"], quote=False)}</p>')
         subs = layout.subtitles(f)
@@ -927,6 +934,8 @@ def divisions(root, r, cfg=None, only=None):
         r.settings = dict(getattr(r, "settings", {}), SUMMARY_SPACE=cfg["SUMMARY_SPACE"])
     if (cfg or {}).get("RUN_IN_PLAIN"):
         r.settings = dict(getattr(r, "settings", {}), RUN_IN_PLAIN=set(cfg["RUN_IN_PLAIN"]))
+    if (cfg.get("EPUB") or {}).get("toc_short"):
+        r.settings = dict(getattr(r, "settings", {}), TOC_SHORT=True)
     if files is not None:
         r.levels, r.run_in = layout.div_levels(cfg)
         for f in files:
