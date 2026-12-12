@@ -499,8 +499,10 @@ def book_pages(a, k, tei, page, landmarks, notes_used, typst_root, multi):
             if kicker:
                 frag = re.sub(r"(</h[1-6]>)", lambda m, k=kicker: m.group(1) + k, frag, count=1)
             # the layout's short title for the contents (EPUB["toc_short"]), as the Classic's heading has it
-            toc = next((m.group(0) for x in lines for m in [re.search(r'\sdata-toc="[^"]*"', x)] if m), None)
+            toc = next((m for x in lines for m in [re.search(r'\sdata-toc="([^"]*)"(?:\sdata-toc-modern="([^"]*)")?', x)]
+                        if m), None)
             if toc:
+                toc = f' data-toc="{toc.group(2) or toc.group(1)}"'   # the Modern's own short title, if any
                 frag = re.sub(r"<(h[1-6])\b", lambda m, a=toc: f"<{m.group(1)}{a}", frag, count=1)
             lines = [f'<section id="{div_id}">', frag, "</section>"]
         page(pre + div_id, name, head, lines)

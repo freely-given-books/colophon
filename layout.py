@@ -10,6 +10,8 @@ the TEI root element and returning a list of files, in reading order:
     {"file": "vol-1/01-serving.typ",      # path under chapters/typ
      "title": "Serving Each Other",        # the edition's heading for the file
      "short": None,                        # optional short (running-head) title
+     "short_modern": None,                 # optional: the Modern English edition's own short
+                                           # title (EPUB["toc_short"] contents)
      "subtitle": el,                       # optional: a printed head set under
                                            # (or a list of heads, one centred line each:
                                            # Calvin's salutation to Francis I)
