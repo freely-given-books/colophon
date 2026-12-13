@@ -316,6 +316,15 @@ A whole version may follow a point version with nothing changed since (0.67.1; t
 `sign` refuses an unchanged book only after a whole version, or for another point version, so a book not yet on
 Lulu signed vN.M can be signed vN+1 and its print (built from vN at a point version) becomes the revision.
 
+**A point version for the tools alone** (0.84.0; 2026-12-12): `sign --point --tools` signs a point version
+of an edition whose folder is unchanged since its last sign-off, for its ebook as colophon now builds it
+(Morning and Evening's Modern, whose doubled quotation marks were fixed in colophon, not in the book; a
+plain `--point` refuses an unchanged edition, so the fix stayed unpublished). It is refused unless the
+EPUBs built now differ from those frozen at the last sign-off (`ebook_changes`: each EPUB's members but its
+package file, whose `dcterms:modified` is the build's time; with no frozen record, built at the tag), and
+the tag says "Tools: the folder as at vN; the ebook as colophon X builds it (...)". `./release` passes
+`--modern` and `--tools` to `sign`, and stops, releasing nothing, when a `--point` book signs nothing.
+
 A point version's release (0.65.1) keeps the front covers (`-front.png`) the EPUB build renders
 from the covers' Typst, with its EPUBs; 2026.11.24.2 lacked them (the Institutes' covers are
 their own design, so no print build makes the PNGs) and the site showed no covers.

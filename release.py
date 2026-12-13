@@ -238,6 +238,7 @@ import sys
 import tempfile
 import threading
 import tomllib
+import zipfile
 from pathlib import Path
 
 import coverage
@@ -1634,8 +1635,16 @@ def cmd_sign(a):
         sys.exit(f"{tag} exists already")
     # unchanged since a point version, a whole one may still follow: it makes the print signed at
     # the point version a Lulu revision (a book not yet on Lulu, the editor 2026-12-05)
-    if s.get("tag") and not s["changed"] and (point or not is_point(s["tag"]["tag"].rsplit("/", 1)[1])):
-        sys.exit(f"{s['name']} is unchanged since {s['tag']['tag']}: nothing new to sign off")
+    tools = getattr(a, "tools", False)
+    if tools and not point:
+        sys.exit("--tools is for a point version: give --point too")
+    if tools and print_only(s):
+        sys.exit(f"--tools: {s['name']} is a print volume, it has no ebook of its own")
+    if s.get("tag") and not s["changed"] and not tools \
+            and (point or not is_point(s["tag"]["tag"].rsplit("/", 1)[1])):
+        sys.exit(f"{s['name']} is unchanged since {s['tag']['tag']}: nothing new to sign off"
+                 + (" (for a fix in colophon alone, its ebook built again: --point --tools)"
+                    if point else ""))
     print(f"{s['name']}: the gates before signing off {tag}")
     with tempfile.TemporaryDirectory(prefix="fgb-release-") as tmp:
         (Path(tmp) / "now").mkdir()
@@ -1645,6 +1654,17 @@ def cmd_sign(a):
         if any(v for k, v in res.items() if not k.startswith("_")):
             sys.exit("not signed off: fix what failed above first")
         lulu = []
+        if tools:
+            # the folder is as signed: only the tools changed. Sign only if the ebook they
+            # build now reads otherwise than the one frozen at the last sign-off
+            last = s["tag"]["tag"]
+            changed = ebook_changes(s, last, files)
+            if not changed:
+                sys.exit(f"not signed off: {s['name']}'s ebook is the same as {last}'s, "
+                         "word for word: nothing new to sign off")
+            print(f"  ebook changed since {last} by the tools: {'; '.join(changed)}")
+            lulu.append(f"Tools: the folder as at {last.rsplit('/', 1)[-1]}; the ebook as colophon "
+                        f"{colophon_release() or 'now'} builds it ({'; '.join(changed)}).")
         if point:
             last = s["tag"]["tag"]
             print(f"  the print at {last} ...")
@@ -1652,11 +1672,11 @@ def cmd_sign(a):
             then = print_at(last, Path(tmp) / "then", s["build"])
             diff = print_differences(then, files, Path(tmp) / "pages")
             was = print_version(s["tag"]["version"])
-            lulu = [f"Print: the same as {last.rsplit('/', 1)[-1]}, page for page "
-                    f"(Lulu revision {was[1:]})." if not diff else
-                    f"Print: changed since {last.rsplit('/', 1)[-1]} "
-                    f"({'; '.join(diff)}); not a Lulu revision."]
-            print(f"  {lulu[0]}")
+            lulu.append(f"Print: the same as {last.rsplit('/', 1)[-1]}, page for page "
+                        f"(Lulu revision {was[1:]})." if not diff else
+                        f"Print: changed since {last.rsplit('/', 1)[-1]} "
+                        f"({'; '.join(diff)}); not a Lulu revision.")
+            print(f"  {lulu[-1]}")
             if diff and print_only(s):
                 # a print volume is print only: its point version is its vN's print
                 sys.exit(f"not signed off: {s['name']} is a print volume, and its print "
@@ -1696,6 +1716,41 @@ def cmd_sign(a):
     finally:
         shutil.rmtree(pending, ignore_errors=True)
     print(f"publish the sign-off: git push origin {tag}")
+
+
+def epub_texts(path):
+    """An EPUB's members but its package file (its dcterms:modified is the build's time), by name."""
+    with zipfile.ZipFile(path) as z:
+        return {n: z.read(n) for n in z.namelist() if not n.endswith(".opf")}
+
+
+def ebook_changes(s, last, files):
+    """What differs between the EPUBs built now (files) and those frozen at the sign-off last
+    (each EPUB by its build name, members but the package file): a line per EPUB, empty if
+    none. Without a frozen record of last, its EPUBs are built at its tag."""
+    now = {f.name: f for f in files if f.suffix == ".epub"}
+    store = Store(REPO / "dist" / "release")
+    rec = store.frozen.get(f"{s['unit']}@{last}")
+    with tempfile.TemporaryDirectory(prefix="fgb-tools-") as tmp:
+        then = {}
+        if rec:
+            for f in rec["files"]:
+                if f["built_as"].endswith(".epub"):
+                    then[f["built_as"]] = store.dir / f["sha256"]
+        else:
+            print(f"  no frozen build of {last} here: building its ebook at the tag ...")
+            built, _ = build_at(last, Path(tmp), epub=True, edition=s["build"])
+            then = {f.name: f for f in built if f.suffix == ".epub"}
+        out_ = []
+        for name, f in sorted(now.items()):
+            if name not in then:
+                out_.append(f"{name}: new")
+                continue
+            a, b = epub_texts(then[name]), epub_texts(f)
+            diff = sorted(n for n in set(a) | set(b) if a.get(n) != b.get(n))
+            if diff:
+                out_.append(f"{name}: {len(diff)} file{'s' if len(diff) != 1 else ''} changed")
+        return out_
 
 
 def freeze_signed(s, tag, version, pending):
