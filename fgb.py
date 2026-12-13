@@ -779,6 +779,37 @@ def ground_lock(cover):
         return _GROUND.setdefault(Path(cover).resolve(), threading.Lock())
 
 
+def plate_cover_source(cover, seen=None):
+    """Whether a cover draws a cut-out plate: its own plate-cover( with plate:,
+    or the book's cover it imports (a Modern English cover is the Classic's,
+    labelled: `#import "cover.typ": cover`). Christian Economy's Modern cover
+    went to Lulu with its plate unflattened because only the file itself was
+    looked at."""
+    seen = seen or set()
+    if cover in seen or not cover.exists():
+        return False
+    seen.add(cover)
+    src = cover.read_text(encoding="utf-8")
+    if "plate-cover(" in src and re.search(r"^\s*plate:", src, re.M):
+        return True
+    return any(plate_cover_source(cover.parent / m, seen)
+               for m in re.findall(r'#import\s+"([^"/]+\.typ)"', src))
+
+
+def cover_transparency(pdf):
+    """What in a built cover PDF Lulu would flatten into tiles: soft masks,
+    transparency groups, fill or stroke alpha below 1 (cover-no-transparency)."""
+    raw = Path(pdf).read_bytes()
+    found = []
+    if b"/SMask" in raw and not re.search(rb"/SMask\s*/None", raw):
+        found.append("a soft mask (an image with alpha)")
+    if re.search(rb"/S\s*/Transparency", raw):
+        found.append("a transparency group")
+    if re.search(rb"/(?:ca|CA)\s+0?\.\d", raw):
+        found.append("alpha below 1")
+    return found
+
+
 def cover_ground(bk, cover, extra, root=REPO):
     """A plate cover's grounds and plate as one opaque picture, for the cover
     to lay under its type (scripts/plate_cover.typ: Lulu's prepress flattens
@@ -786,8 +817,7 @@ def cover_ground(bk, cover, extra, root=REPO):
     300 ppi with --input layer=ground, its alpha dropped, into a git-ignored
     file beside the cover; returns the --input that lays it, or [] for any
     other cover."""
-    src = cover.read_text(encoding="utf-8")
-    if "plate-cover(" not in src or not re.search(r"^\s*plate:", src, re.M):
+    if not plate_cover_source(cover):
         return []
     img = cover.with_name(f".{cover.stem}-ground.png")
     print(f"typst: {cover.relative_to(root)} (ground, 300 ppi)")
@@ -895,6 +925,11 @@ def build_pdf(bk, outdir, covers=False, problems=None, root=REPO, volumes=None,
         elif extra:
             print(f"cover: {geometry[interior_of(f, files)][0]} pages, from "
                   f"{Path(interior_of(f, files)).with_suffix('.pdf').name}")
+        if f in cover_files:
+            for p in cover_transparency(out):
+                print(f"lulu: WARNING {out.name}: {p}; Lulu prints a box round it")
+                if problems is not None:
+                    problems.append(f"{out.name}: {p}")
     for f in cover_files:
         # a panel_cover.typ or plate_cover.typ cover, or a book's own design
         # that takes --input front-only=true (the 1689 Confession's)
