@@ -1186,6 +1186,10 @@ def main():
     p.add_argument("--point", action="store_true",
                    help="sign: a point version (vN.1, vN.2, ...), an improved edition "
                    "between Lulu revisions")
+    p.add_argument("--tools", action="store_true",
+                   help="sign --point: a point version of an edition unchanged since its last "
+                   "sign-off, for its ebook as colophon now builds it (a tools fix: Morning and "
+                   "Evening's quotes, 2026-12-12); refused if its ebook's text is the same")
     p.add_argument("--clear", action="store_true",
                    help="ready: take back an earlier \"ready to sign\"")
     p.add_argument("--reason", help="lock: why the edition is locked "
