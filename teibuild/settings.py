@@ -156,6 +156,10 @@ AUTHOR = None
 
 # What the source is ("tcp" or "thml"), for the header; set by main().
 SOURCE_KIND = "tcp"
+# A ThML source that is not CCEL's (our own transcription: Wyclif's Latin, Hus's Czech, the
+# translated books of EDITION-RULES §8): what the header calls it in place of "the CCEL text",
+# e.g. "our transcription of the 1898 Latin text". None: a CCEL text.
+SOURCE_LABEL = None
 
 
 def load_tables(path):
@@ -168,7 +172,7 @@ def load_tables(path):
                  "EXPAND_ETC", "ITALIC_SENTENCE_QUIRK", "DROP_CAP_CASE", "DROP_CAP_NAMES",
                  "MODERNIZE", "TYPOGRAPHY", "DASH", "AUTHOR", "QUOTE_START_CASE",
                  "OPENING_SMALLCAPS", "SMALLCAPS_PHRASES", "DIAGRAM_LISTS",
-                 "PARALLEL_TABLES", "MODERNIZE_FILLS", "EMENDATION_PAIRS"):
+                 "PARALLEL_TABLES", "MODERNIZE_FILLS", "EMENDATION_PAIRS", "SOURCE_LABEL"):
         if name in ns:
             g[name] = ns[name]
     # the book's own spellings, over the shared table (e.g. Gouge keeps
