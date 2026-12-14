@@ -223,6 +223,17 @@ English at first, kept in the browser), stacked on phones, the Latin editors' Ap
 chapter. Texts in `parallel/<lang>/vol-N/<chapter>.md`; column labels and French section maps in
 `parallel/sources.json`. The files are shared for sign-off (a change holds back both editions).
 
+A **translated book** (0.85.0; EDITION-RULES §8, the editor 2026-12-13: Wyclif's and Hus's On Simony) is a
+Classic in the original language, from our own ThML transcription, and a Modern that is our English
+translation, division for division. Its `EPUB["lang"]` (`"la"`, `"cs"`) is passed to `tei_epub.py --lang`
+(the Modern EPUB is English whatever the Classic's); `SOURCE_LABEL` in `editorial.py` names the source in
+the TEI header in place of "the CCEL text"; a ThML file's `DC.Language` names its `langUsage`
+(`thml_to_tei.LANGUAGES`). `build_web` gives it `<stem>-parallel.html` (`parallel.py --translated
+LANGUAGE`): chapters/typ beside chapters/modern, a row per `===` division (a different count stops the
+build), our notes as numbers in the text and a list under each row, the original in the Latin column
+whatever its language, `EPUB["parallel_label"]` under its name; its "English reader" is the Modern's.
+The site shows this page in place of Then & Now (commonwealpress `editionLabels`).
+
 `./fgb golden save DIR` (`golden.py`) builds every TEI book and keeps its
 outputs as text in DIR: the rebuilt TEI, both layers, each EPUB unpacked,
 the reader and comparison pages, each PDF as `pdftotext -layout` with its page

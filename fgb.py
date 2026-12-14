@@ -590,7 +590,8 @@ def build_epub(bk, outdir, root=REPO, volumes=None, edition=None):
         return outs
     outs = build_one_epub(bk, outdir, e, root) if classic else []
     if e.get("modern") and modern:
-        outs += build_one_epub(bk, outdir, {**{k: x for k, x in e.items() if k != "modern"},
+        # the Modern English edition is in English whatever the Classic's language
+        outs += build_one_epub(bk, outdir, {**{k: x for k, x in e.items() if k not in ("modern", "lang")},
                                             **e["modern"]}, root)
     return outs
 
@@ -603,7 +604,9 @@ def build_web(bk, outdir, built, link=lambda name: name):
     will have where the pages are read (a release renames its downloads), so
     the pages' links between themselves and to the EPUB and PDF hold there.
     A book in volumes with a parallel/ folder also gets <stem>-parallel.html
-    per volume (parallel.py: its Latin and French beside the English)."""
+    per volume (parallel.py: its Latin and French beside the English), and a translated book
+    (an EPUB "lang" not "en", with a Modern English edition) one for the book: its original
+    beside our English (parallel.py --translated)."""
     e = bk.cfg.get("EPUB", {})
     side = bk.cfg.get("SIDE_BY_SIDE", {})
     vols = e.get("volumes") or [None]
@@ -657,6 +660,20 @@ def build_web(bk, outdir, built, link=lambda name: name):
             "--reader", link(reader.name), *extra, cwd=bk.dir, quiet=True, env=bk.env())
         outs += [reader, compare]
         outs += build_daily(bk, outdir, epub, reader, link)
+        if not v and e.get("modern") and e.get("lang", "en") != "en":
+            # a translated book (EDITION-RULES §8): the original beside our English, division by
+            # division, in place of Then & Now (parallel.py --translated); its "English reader"
+            # link is the Modern's reader
+            import parallel
+            par = outdir / f"{stem}-parallel.html"
+            en_reader = outdir / f"{Path(e['modern']['file']).stem}-reader.html"
+            run(PY, HERE / "parallel.py", bk.dir, par, "--translated",
+                parallel.LANGUAGE_NAME.get(e["lang"], e["lang"]), "--title", title,
+                "--label-original", e.get("parallel_label", ""),
+                "--label-english", "Our translation",
+                *(["--reader", link(en_reader.name)] if en_reader.exists() else []),
+                quiet=True, env=bk.env())
+            outs.append(par)
         if v and (bk.dir / "parallel" / "sources.json").exists():
             # the author's own Latin and French beside the English (parallel.py)
             par = outdir / f"{stem}-parallel.html"
@@ -691,6 +708,9 @@ def build_one_epub(bk, outdir, e, root=REPO):
         teis = [bk.tei]
     args = [PY, HERE / "tei_epub.py", *teis, out, "--title", e["title"],
             "--author", e["author"]]
+    if e.get("lang"):
+        # the text's language (a translated book's original: "la", "cs"; EDITION-RULES §8)
+        args += ["--lang", e["lang"]]
     if e.get("front"):
         args += ["--front", bk.dir / e["front"]]
     extra = []

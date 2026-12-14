@@ -1,6 +1,7 @@
 """A book's parallel page: the author's own texts beside the English, section by section.
 
     python parallel.py BOOK_DIR VOLUME OUT.html [--title T] [--reader URL]
+    python parallel.py BOOK_DIR OUT.html --translated Latin [--title T] [--reader URL]
 
 For a book with a `parallel/` folder (first: Calvin's Institutes, the editor 2026-11-22/24):
 `parallel/<lang>/<volume>/<file>.md` holds the text in another language for the English chapter
@@ -16,6 +17,11 @@ in row n, and one past the English's last stands in the last row. The reader tur
 or off (Latin and English at first; the choice is kept in the browser where it can be). The
 editors' notes of a Latin file ("### Apparatus") are shown under its chapter, folded; the
 transcription notes stay in the files.
+
+A translated book (EDITION-RULES §8; first: Wyclif's and Hus's On Simony, 2026-12-13) gets the same
+page with two columns, `--translated LANGUAGE`: its original (chapters/typ, from the TEI) beside our
+English (chapters/modern), row by row by the divisions (=== headings) both keep one for one. The
+original takes the Latin column's place whatever its language.
 """
 
 import argparse
@@ -251,7 +257,7 @@ def build(book, vol, out, title=None, reader=None):
     import epub_reader as er
     link = (f'<a class="btn" href="{ESC(reader)}" title="The English reader: contents, search, notes"><span class="w">English reader</span><span class="nw">Reader</span></a>'
             if reader else "")
-    page = (TEMPLATE.replace("%TITLE%", ESC(title)).replace("%LINK%", link)
+    page = (fill_names(TEMPLATE, "Latin").replace("%TITLE%", ESC(title)).replace("%LINK%", link)
             .replace("%READER_CSS%", er.CSS).replace("%READER_JS%", er.JS)
             .replace("%TOGGLES%", toggles).replace("%NAV%", f"<ol>{''.join(nav)}</ol>")
             .replace("%HEADS%", heads).replace("%BODY%", "\n".join(chapters))
@@ -260,8 +266,123 @@ def build(book, vol, out, title=None, reader=None):
     return out
 
 
+def fill_names(template, original, french=True):
+    """The template with its language names: the original's column (class "la": Latin, or a
+    translated book's Czech), French where there is one, and English."""
+    langs = [original] + (["French"] if french else []) + ["English"]
+    return (template.replace("%LANGLIST%", ", ".join(langs))
+            .replace("%LANGTEXT%", ", ".join(langs[:-1]) + " and " + langs[-1])
+            .replace("%NAMES%", json.dumps({"la": original, "fr": "French", "en": "English"},
+                                           separators=(",", ":")).replace('"la"', "la")
+                     .replace('"fr"', "fr").replace('"en"', "en"))
+            .replace("%LA_NAME%", original))
+
+
+# -- a translated book (EDITION-RULES §8): the original beside our English ----------------------
+
+def head_sections(text):
+    """(title, [section HTML]) of a chapter divided by === headings (a translated book: the
+    divisions of the original, which the English keeps one for one); text before the first
+    heading is section 0's."""
+    title, secs = "", [[]]
+    for p in re.split(r"\n\s*\n", text):
+        p = p.strip()
+        if not p or p.startswith("//"):
+            continue
+        if p.startswith("==="):
+            secs.append([f'<h3 class="sh">{typ_html(p.lstrip("= ").strip())}</h3>'])
+        elif p.startswith("="):
+            title = title or ESC(p.lstrip("= ").strip())
+        elif p.startswith("#quote"):
+            secs[-1].append(f"<blockquote><p>{typ_html(p[p.index('[') + 1:p.rindex(']')])}</p></blockquote>")
+        else:
+            secs[-1].append(f"<p>{typ_html(p)}</p>")
+    return title, ["".join(x) for x in secs]
+
+
+def build_translated(book, out, original, title=None, reader=None, label_orig="", label_en=""):
+    """The parallel page of a translated book: chapters/typ (the original, from the TEI) beside
+    chapters/modern (our English), division for division. `original` is the original's
+    language name (Latin, Czech)."""
+    book = Path(book)
+    chapters, nav = [], []
+    for typ in sorted((book / "chapters" / "typ").glob("*.typ"),
+                      key=lambda p: [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", p.stem)]):
+        en_file = book / "chapters" / "modern" / typ.name
+        if not en_file.exists():
+            continue
+        t_o, o = head_sections(typ.read_text(encoding="utf-8"))
+        t_e, e = head_sections(en_file.read_text(encoding="utf-8"))
+        if len(o) != len(e):
+            raise SystemExit(f"{typ.name}: {len(o) - 1} divisions in the original, {len(e) - 1} "
+                             "in the English; a translated book keeps them one for one")
+        anchor = typ.stem
+        t = t_e or t_o or anchor
+        nav.append(f'<li><a href="#{anchor}">{t}</a></li>')
+        body, count = [], [0]
+
+        def notes_below(cell):
+            """the cell's notes as numbers in the text and a list under the section: our
+            translation has many, and set in the text they would break its sentences"""
+            notes = []
+
+            out, i, open_ = [], 0, '<span class="fn">'
+            while (j := cell.find(open_, i)) >= 0:
+                out.append(cell[i:j])
+                k, depth = j + len(open_), 1
+                while depth:                # the note's own </span>, past any span inside it
+                    a, b = cell.find("<span", k), cell.find("</span>", k)
+                    if b < 0:
+                        break
+                    if 0 <= a < b:
+                        depth, k = depth + 1, a + 5
+                    else:
+                        depth, k = depth - 1, b + 7
+                count[0] += 1
+                notes.append((count[0], cell[j + len(open_):k - 7]))
+                out.append(f'<sup class="nr">{count[0]}</sup>')
+                i = k
+            cell = "".join(out) + cell[i:]
+            if notes:
+                cell += (f'<ol class="rn" start="{notes[0][0]}">'
+                         + "".join(f"<li>{t}</li>" for _, t in notes) + "</ol>")
+            return cell
+        for n, (lo, le) in enumerate(zip(o, e)):
+            if not (lo or le):
+                continue
+            le = notes_below(le)
+            sid = f' id="{anchor}-{n}"' if n else ""
+            body.append(f'<div class="prow"{sid}><div class="pc la" lang="{LANG_CODE.get(original, "")}">{lo}</div>'
+                        f'<div class="pc en" lang="en">{le}</div></div>')
+        chapters.append(f'<section class="ch" id="{anchor}"><h2>{t}</h2>{"".join(body)}</section>')
+    title = title or book.name
+    heads = (f'<div class="pc la"><b>{ESC(original)}</b> <span>{ESC(label_orig)}</span></div>'
+             f'<div class="pc en"><b>English</b> <span>{ESC(label_en)}</span></div>')
+    toggles = (f'<button data-col="la" aria-pressed="false">{ESC(original)}</button>'
+               '<button data-col="en" aria-pressed="false">English</button>')
+    import epub_reader as er
+    link = (f'<a class="btn" href="{ESC(reader)}" title="The English reader: contents, search, notes"><span class="w">English reader</span><span class="nw">Reader</span></a>'
+            if reader else "")
+    page = (fill_names(TEMPLATE, original, french=False).replace("%TITLE%", ESC(title))
+            .replace("%LINK%", link)
+            .replace("%READER_CSS%", er.CSS + "h3.sh{font-size:.95rem;font-style:italic;font-weight:600;line-height:1.4;margin:.2em 0 .6em;color:var(--muted)}"
+                     "sup.nr{font:600 .65em system-ui,sans-serif;color:var(--accent)}"
+                     "ol.rn{font-size:.82em;color:var(--muted);margin:.4em 0 .2em;padding-left:1.6em}"
+                     "ol.rn li{margin:.15em 0}")
+            .replace("%READER_JS%", er.JS)
+            .replace("%TOGGLES%", toggles).replace("%NAV%", f"<ol>{''.join(nav)}</ol>")
+            .replace("%HEADS%", heads).replace("%BODY%", "\n".join(chapters))
+            .replace("%BOOK%", json.dumps(title + " parallel")))
+    Path(out).write_text(page, encoding="utf-8")
+    return out
+
+
+LANG_CODE = {"Latin": "la", "Czech": "cs", "German": "de", "French": "fr"}
+LANGUAGE_NAME = {v: k for k, v in LANG_CODE.items()}
+
+
 TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>%TITLE% · Latin, French, English</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>%TITLE% · %LANGLIST%</title>
 <meta name="generator" content="colophon parallel.py">
 <style>%READER_CSS%</style>
 <style>
@@ -286,7 +407,7 @@ details.appx{font-size:.88em;color:var(--muted);margin:.8rem 0}details.appx summ
 body.no-la .la,body.no-fr .fr,body.no-en .en{display:none}
 @media (max-width:760px){.pheads,.prow{grid-template-columns:1fr}.pheads{display:none}
  .pc.la::before,.pc.fr::before,.pc.en::before{display:block;font:600 11px system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
- .pc.la::before{content:"Latin"}.pc.fr::before{content:"French"}.pc.en::before{content:"English"}}
+ .pc.la::before{content:"%LA_NAME%"}.pc.fr::before{content:"French"}.pc.en::before{content:"English"}}
 /* one language: the English reader's own page, its measure, type and paragraphs */
 body.single main{max-width:var(--measure);padding:4.5rem 1.25rem 6rem}
 body.single .pheads{display:none}
@@ -310,7 +431,7 @@ body.single .fn{font-size:.85em}
 <div id="progress"></div>
 <header id="bar">
 <button id="open-toc" aria-label="Contents">&#9776;<span class="w"> Contents</span></button>
-<div class="t"><b>%TITLE%</b> &middot; <span id="langs">Latin, French and English</span></div>
+<div class="t"><b>%TITLE%</b> &middot; <span id="langs">%LANGTEXT%</span></div>
 <div class="langsel" role="group" aria-label="Languages shown">%TOGGLES%</div>
 <span class="links">%LINK%</span>
 <button id="open-settings" aria-label="Reading settings">Aa</button>
@@ -335,7 +456,7 @@ body.single .fn{font-size:.85em}
   try{var s=JSON.parse(localStorage.getItem(KEY)||"null");if(s)on=s;}catch(e){}
   var boxes=document.querySelectorAll("button[data-col]");
   function apply(){
-    var n=0,names=[],NAME={la:"Latin",fr:"French",en:"English"};
+    var n=0,names=[],NAME=%NAMES%;
     ["la","fr","en"].forEach(function(l){document.body.classList.toggle("no-"+l,!on[l]);if(on[l]&&document.querySelector(".pc."+l)){n++;names.push(NAME[l]);}});
     document.documentElement.style.setProperty("--cols",Math.max(n,1));
     // one language reads as the reader does: one measure, its type, no column heads
@@ -359,12 +480,20 @@ body.single .fn{font-size:.85em}
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("book")
-    ap.add_argument("volume", help='the volume folder, e.g. "vol-1"')
+    ap.add_argument("volume", nargs="?", help='the volume folder, e.g. "vol-1" (not with --translated)')
     ap.add_argument("out")
     ap.add_argument("--title")
     ap.add_argument("--reader")
+    ap.add_argument("--translated", metavar="LANGUAGE",
+                    help="a translated book: its original (chapters/typ, in this language, e.g. "
+                         "Latin) beside our English (chapters/modern), division for division")
+    ap.add_argument("--label-original", default="")
+    ap.add_argument("--label-english", default="")
     a = ap.parse_args(argv)
-    build(a.book, a.volume.rstrip("/"), a.out, a.title, a.reader)
+    if a.translated:
+        build_translated(a.book, a.out, a.translated, a.title, a.reader, a.label_original, a.label_english)
+    else:
+        build(a.book, a.volume.rstrip("/"), a.out, a.title, a.reader)
 
 
 if __name__ == "__main__":

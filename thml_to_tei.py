@@ -443,10 +443,18 @@ def header(thml, path):
         f"A ThML transcription ({publisher}), converted to TEI P5 for the "
         "Freely Given Books pipeline.")
     lu = tei("langUsage", tei("profileDesc", hdr))
-    tei("language", lu, "English", ident=first(h, ".//DC.Language") or "en")
+    ident = first(h, ".//DC.Language") or "en"
+    tei("language", lu, LANGUAGES.get(ident.lower(), ident), ident=ident)
     rd = tei("revisionDesc", hdr)
     tei("change", rd, f"Converted from {'CCEL ' if ccel else ''}ThML ({Path(path).name}).")
     return hdr
+
+
+# a ThML file's DC.Language (ISO 639-1 or -3) as langUsage names it; a translated book's
+# original is in Latin or Czech (EDITION-RULES §8)
+LANGUAGES = {"en": "English", "eng": "English", "la": "Latin", "lat": "Latin",
+             "cs": "Czech", "ces": "Czech", "cze": "Czech", "de": "German", "deu": "German",
+             "fr": "French", "fra": "French", "grc": "Ancient Greek", "he": "Hebrew", "heb": "Hebrew"}
 
 
 def top_divisions(body):

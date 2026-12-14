@@ -63,8 +63,11 @@ def add_header(root, editor_name):
         hdr.insert(list(hdr).index(fd) + 1, ed)
     decl = etree.SubElement(ed, T + "editorialDecl")
     ccel = S.SOURCE_KIND == "thml"
+    label = getattr(S, "SOURCE_LABEL", None)
     paras = [
-        ("This file is the CCEL text (converted from ThML) with editorial layers "
+        (f"This file is {label} (converted from ThML) with editorial layers added inline; "
+         "nothing of it has been removed." if ccel and label else
+         "This file is the CCEL text (converted from ThML) with editorial layers "
          "added inline; nothing of it has been removed." if ccel else
          "This file is the EEBO-TCP transcription with editorial layers added "
          "inline; nothing of the transcription has been removed."),
@@ -98,12 +101,18 @@ def add_header(root, editor_name):
         # spelling or transcription line breaks; say what it does have
         tcp_only = ("choice/abbr", "supplied:", "Spelling regularized", "Line breaks")
         paras = [x for x in paras if not x.startswith(tcp_only)]
-        paras.append("The text is CCEL's, paragraph by paragraph; CCEL gives no page "
-                     "or line information. quote: a block quotation or verse set off "
-                     "in the source.")
+        if label:
+            paras.append("The text is the transcription's, paragraph by paragraph; pb/@n is "
+                         "the printed page. quote: a block quotation or verse set off in the "
+                         "source.")
+        else:
+            paras.append("The text is CCEL's, paragraph by paragraph; CCEL gives no page "
+                         "or line information. quote: a block quotation or verse set off "
+                         "in the source.")
         if S.TYPOGRAPHY:
-            paras.append("reg[@type='punctuation'][@resp='#auto']: CCEL's straight "
-                         "quotes curled and its -- set as an em dash.")
+            paras.append("reg[@type='punctuation'][@resp='#auto']: "
+                         + ("the transcription's" if label else "CCEL's") +
+                         " straight quotes curled and its -- set as an em dash.")
     # encodings added for editions that rework the text more (moved notes,
     # italics, merges ...): documented only when the file uses them
     used = [(xp, txt) for xp, txt in (
@@ -210,7 +219,9 @@ def add_header(root, editor_name):
     ch.set("{%s}id" % XML_NS, "review")
     ch.set("when", date.today().isoformat())
     ch.set("who", "#editor")
-    ch.text = ("Enriched edition built from the CCEL text and the reviewed Typst chapters."
+    ch.text = (f"Enriched edition built from {label} and the reviewed Typst chapters."
+               if S.SOURCE_KIND == "thml" and label else
+               "Enriched edition built from the CCEL text and the reviewed Typst chapters."
                if S.SOURCE_KIND == "thml" else
                "Enriched edition built from the TCP file and the reviewed Typst chapters.")
     ch.tail = rd.text
