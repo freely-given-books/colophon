@@ -23,3 +23,22 @@ def test_export_and_read_back(tmp_path):
     assert pages_of(text) == {1: "THE PREFACE\nTo the Reader.", 2: "Temptation, in general"}
     full = (b / "kraken" / "full-text.txt").read_text()
     assert pages_of(full) == pages_of(text)
+
+
+def test_watched_stops_a_hung_page(tmp_path):
+    """A reader that hangs on a page is stopped after the limit; the pages before it are kept."""
+    from ocr.engines import watched
+    script = tmp_path / "reader.py"
+    script.write_text(
+        "import sys, time, pathlib\n"
+        "out = pathlib.Path(sys.argv[1])\n"
+        "for n in sys.argv[2:]:\n"
+        "    if n == '3': time.sleep(60)\n"
+        "    (out / f'{int(n):06d}.txt').write_text('x')\n")
+    out = tmp_path / "pages"
+    out.mkdir()
+    cmd = [sys.executable, str(script), str(out), "1", "2", "3", "4"]
+    done, stuck = watched(cmd, out, [1, 2, 3, 4], limit=2, log=tmp_path / "log")
+    assert done == [1, 2] and stuck == 3
+    done, stuck = watched([sys.executable, str(script), str(out), "4"], out, [4], 2, tmp_path / "log")
+    assert done == [4] and stuck is None

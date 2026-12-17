@@ -1020,7 +1020,9 @@ def cmd_ocr(a):
         sys.exit("give the first and last page, or none for all")
     first, last = a.pages or (1, bundle.page_count())
     kw = {"alto": a.alto} if a.engine == "kraken" else \
-        {"retry_loops": a.retry_loops} if a.engine == "glm" else {}
+        {"retry_loops": a.retry_loops} if a.engine == "glm" else \
+        {"lang": a.lang or "en"} if a.engine == "paddle" else \
+        ({"limit": a.limit} if a.limit else {}) if a.engine == "paddlevl" else {}
     n = engines.run(bundle, a.engine, range(first, last + 1), **kw)
     print(f"{a.engine}: {n} page(s) read; ./fgb ocr export {a.bundle} {a.engine} when done")
 
@@ -1292,12 +1294,16 @@ def main():
                        "witness text (ocr/)")
     p.add_argument("action", choices=("run", "export"))
     p.add_argument("bundle", metavar="BUNDLE", help="folder with source/<scan>.pdf or page images")
-    p.add_argument("engine", choices=("tesseract", "kraken", "glm"))
+    p.add_argument("engine", choices=("tesseract", "kraken", "glm", "paddle", "paddlevl"))
     p.add_argument("pages", nargs="*", type=int, metavar="FIRST LAST",
                    help="run: the scan's pages (default: all)")
     p.add_argument("--alto", action="store_true", help="kraken: ALTO (line boxes) too")
     p.add_argument("--retry-loops", action="store_true",
                    help="glm: read again, with a repeat penalty, the pages where it looped")
+    p.add_argument("--lang", help="paddle: the language (PaddleOCR's code: en, la, cs, ...; "
+                   "default en)")
+    p.add_argument("--limit", type=int,
+                   help="paddlevl: seconds a page may take before it counts as hung (default 180)")
     p.add_argument("--out", help="export: the witness file (default: beside the bundle)")
     p.set_defaults(fn=cmd_ocr)
     p = sub.add_parser("collate", help="the light pass: a TCP book's printed text "

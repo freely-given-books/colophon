@@ -652,6 +652,8 @@ and every engine's settings; see `ocr/__init__.py`). One engine at a time:
 ./fgb ocr run BUNDLE tesseract [FIRST LAST]   # CPU; .txt, .tsv word boxes, .hocr
 ./fgb ocr run BUNDLE kraken --alto            # GPU; needs $FGB_KRAKEN, $FGB_KRAKEN_MODEL
 ./fgb ocr run BUNDLE glm                      # GLM-OCR through Ollama ($FGB_OLLAMA)
+./fgb ocr run BUNDLE paddle --lang la         # PaddleOCR PP-OCRv6 ($FGB_PADDLE_PYTHON); .txt, .json boxes
+./fgb ocr run BUNDLE paddlevl [--limit 180]   # PaddleOCR-VL, the page whole; watchdog for hung pages
 ./fgb ocr export BUNDLE kraken                # <bundle>.kraken.witness.txt beside it
 ./fgb collate BOOK OUT_DIR W1.witness.txt W2.witness.txt [--agree N]
 ./fgb crops OUT_DIR/candidates.json BUNDLE OUT_DIR/crops
@@ -666,6 +668,20 @@ contact sheets to read. Confirmed slips go in the supplement's
 `<corrections>`. It reproduces the Perkins collation of 2026-11-01 exactly.
 Runs are resumable; every output belongs under `work/<book>/`, never a temp
 folder.
+
+**PaddleOCR** (2026-12-17; the editor's friend's suggestion, measured on the books repository's
+`work/ocr-bench`: 65 checked pages of Wyclif 1898, Hus 1907, Lex, Rex 1644 and Sinners 1745). PP-OCRv6
+(`paddle`) read better than Tesseract on every set (Latin 98.2% of words against 97.2%, Czech 98.5% against
+97.4%, Lex, Rex 72.9% against 65.3%) at under a second a page, so it is the second engine beside Kraken.
+PaddleOCR-VL (`paddlevl`), a vision-language model reading the whole page, was the best reader of old print
+(Lex, Rex 88.6% against Kraken's 80.2%; Sinners 95.0% against 86.2% on the pages it finished; Wyclif 99.6%)
+but weaker on Czech accents (95.0%). It can deadlock on a page (GPU idle, no answer; 8 of 20 Sinners pages
+in one run, none of the same pages in the next), so `engines.watched` stops a run that has done no page
+for `limit` seconds, goes on from the next page, tries the hung pages once more at the end, and records
+those that hang twice in `<bundle>/paddlevl/hung.json`. Both run in their own environment, not colophon's
+(paddlepaddle-gpu, CUDA): `$FGB_PADDLE_PYTHON` is its python, which runs `ocr/paddle_page.py`. Code and
+models are Apache-2.0. Surya was not tried: its weights' licence (modified OpenRAIL-M) puts its terms
+on the output, against the books' public-domain text. Kraken's CATMuS model reads Czech accents poorly (46.9% of words; 78.1% with accents ignored): never use it on Czech.
 
 ## Proofread (`proof/`)
 
