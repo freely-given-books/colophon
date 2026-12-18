@@ -1,12 +1,14 @@
 """The printed lines of a collation candidate, cut from the page image, so it
 can be read on the print before anything goes into the book.
 
-Lines are found through Tesseract's word boxes (<bundle>/tesseract/pages/
-*.tsv): the window of lines sharing most of the candidate's context words
-(fuzzily: OCR spelling and long s), on its page and the pages either side,
-or on every page when the page is not known (a near miss).
+Lines are found through an engine's line boxes: PaddleOCR PP-OCRv6's
+(<bundle>/paddle/pages/*.json, since 2026-12-17) when the bundle has them,
+else Tesseract's word boxes (<bundle>/tesseract/pages/*.tsv), the older way,
+kept as the fallback. The window of lines sharing most of the candidate's
+context words (fuzzily: OCR spelling and long s) wins, on its page and the
+pages either side, or on every page when the page is not known (a near miss).
 
-  ./fgb crops CANDIDATES.json BUNDLE OUT_DIR [--per 6]
+  ./fgb crops CANDIDATES.json BUNDLE OUT_DIR [--per 6] [--boxes auto|paddle|tesseract]
       one crop per candidate (cNNNN.png) and contact sheets of them
 """
 
@@ -27,11 +29,29 @@ def key(w):
     return re.sub(r"(.)\1", r"\1", w.replace("f", "s"))
 
 
-def lines(bundle, page):
-    """Tesseract's lines on a page: [{"keys", "box"}], top to bottom."""
-    f = bundle.dir / "tesseract" / "pages" / f"{page:06d}.tsv"
-    if not f.exists():
-        return []
+BOXES = {"paddle": ("json", "paddle"), "tesseract": ("tsv", "tesseract")}
+
+
+def boxes_engine(bundle, want="auto"):
+    """The engine whose boxes to use: PaddleOCR's when the bundle has them, else Tesseract's."""
+    if want != "auto":
+        return want
+    for eng in ("paddle", "tesseract"):
+        if any((bundle.dir / eng / "pages").glob(f"*.{BOXES[eng][0]}")):
+            return eng
+    return "tesseract"
+
+
+def _paddle_lines(f):
+    out = []
+    for r in json.loads(f.read_text(encoding="utf-8")):
+        keys = [key(w) for w in (r.get("text") or "").split()]
+        if sum(len(k) for k in keys) > 1:      # not a speck read as one letter
+            out.append({"keys": keys, "box": tuple(r["box"][:4])})
+    return out
+
+
+def _tesseract_lines(f):
     with open(f, encoding="utf-8") as fh:
         rows = [r for r in csv.DictReader(fh, delimiter="\t", quoting=csv.QUOTE_NONE)
                 if r["level"] == "5" and (r.get("text") or "").strip()]
@@ -44,17 +64,28 @@ def lines(bundle, page):
                max(int(w["left"]) + int(w["width"]) for w in ws),
                max(int(w["top"]) + int(w["height"]) for w in ws))
         out.append({"keys": [key(w["text"]) for w in ws], "box": box})
+    return out
+
+
+def lines(bundle, page, engine="tesseract"):
+    """An engine's lines on a page: [{"keys", "box"}], top to bottom."""
+    ext, folder = BOXES[engine]
+    f = bundle.dir / folder / "pages" / f"{page:06d}.{ext}"
+    if not f.exists():
+        return []
+    out = _paddle_lines(f) if engine == "paddle" else _tesseract_lines(f)
     return sorted(out, key=lambda x: (x["box"][1], x["box"][0]))
 
 
-def find(bundle, words, page=None, n=3):
+def find(bundle, words, page=None, n=3, engine="tesseract"):
     """(score, page, box) of the n lines that best hold the words."""
     want = [k for k in map(key, words) if len(k) > 1]
-    tess = sorted(int(p.stem) for p in (bundle.dir / "tesseract" / "pages").glob("*.tsv"))
-    pages = [p for p in (page, page - 1, page + 1) if p in tess] if page else tess
+    ext, folder = BOXES[engine]
+    have_pages = sorted(int(p.stem) for p in (bundle.dir / folder / "pages").glob(f"*.{ext}"))
+    pages = [p for p in (page, page - 1, page + 1) if p in have_pages] if page else have_pages
     best = (-1, None, None)
     for p in pages:
-        ls = lines(bundle, p)
+        ls = lines(bundle, p, engine)
         for i in range(len(ls)):
             have = [k for x in ls[i:i + n] for k in x["keys"]]
             sc = sum(any(k == h or (len(k) > 3 and difflib.SequenceMatcher(None, k, h).ratio() >= 0.75)
@@ -66,8 +97,8 @@ def find(bundle, words, page=None, n=3):
     return best
 
 
-def crop(bundle, words, out, page=None, n=3):
-    sc, p, box = find(bundle, words, page, n)
+def crop(bundle, words, out, page=None, n=3, engine="tesseract"):
+    sc, p, box = find(bundle, words, page, n, engine)
     if box is None:
         return None
     im = Image.open(bundle.page(p))
@@ -82,12 +113,14 @@ def main(a):
     out.mkdir(parents=True, exist_ok=True)
     cands = json.loads(Path(a.candidates).read_text(encoding="utf-8"))
     font = ImageFont.load_default(size=22)
+    engine = boxes_engine(bundle, getattr(a, "boxes", "auto"))
+    print(f"line boxes: {engine}")
     tiles = []
     for c in cands:
         f = out / f"c{c['n']:04d}-{c['kind']}.png"
         # the TCP's context: the words around the place, the missing ones too
         ctx = re.sub(r"[\[\]…]", " ", c["tcp"]).split() + c["words"]
-        found = crop(bundle, ctx, f, c.get("page")) if not f.exists() else (c.get("page"), None)
+        found = crop(bundle, ctx, f, c.get("page"), engine=engine) if not f.exists() else (c.get("page"), None)
         if found is None:
             print(f"#{c['n']}: no matching lines")
             continue

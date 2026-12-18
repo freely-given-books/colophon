@@ -1323,6 +1323,9 @@ def main():
     p.add_argument("bundle", metavar="BUNDLE")
     p.add_argument("out", metavar="OUT_DIR")
     p.add_argument("--per", type=int, default=6, help="candidates per sheet")
+    p.add_argument("--boxes", choices=("auto", "paddle", "tesseract"), default="auto",
+                   help="whose line boxes: PaddleOCR's when the bundle has them (auto), "
+                   "or Tesseract's, the older way")
     p.set_defaults(fn=lambda a: __import__("ocr.crops", fromlist=["main"]).main(a))
     p = sub.add_parser("proof", help="the proofread pass: a local model flags slips in "
                        "chapters/typ (proof/proofread.py)")
