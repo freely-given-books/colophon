@@ -656,14 +656,15 @@ and every engine's settings; see `ocr/__init__.py`). One engine at a time:
 ./fgb ocr run BUNDLE paddlevl [--limit 180]   # PaddleOCR-VL, the page whole; watchdog for hung pages
 ./fgb ocr export BUNDLE kraken                # <bundle>.kraken.witness.txt beside it
 ./fgb collate BOOK OUT_DIR W1.witness.txt W2.witness.txt [--agree N]
-./fgb crops OUT_DIR/candidates.json BUNDLE OUT_DIR/crops
+./fgb crops OUT_DIR/candidates.json BUNDLE OUT_DIR/crops [--boxes auto|paddle|tesseract]
 ```
 
 `collate` is the light pass for a TCP book (lesson 17): its orig layer
 against OCR witnesses of the same print; `extra.md` (words the TCP lacks,
 or another word) and `nearmiss.md` (one-word swaps the first pass would
 take for spelling), and `candidates.json` for `crops`, which cuts each
-candidate's printed lines from the page (Tesseract's word boxes) into
+candidate's printed lines from the page (PaddleOCR's line boxes when the bundle has a `paddle`
+run, else Tesseract's word boxes, the older way; `--boxes` chooses) into
 contact sheets to read. Confirmed slips go in the supplement's
 `<corrections>`. It reproduces the Perkins collation of 2026-11-01 exactly.
 Runs are resumable; every output belongs under `work/<book>/`, never a temp
@@ -681,7 +682,16 @@ for `limit` seconds, goes on from the next page, tries the hung pages once more 
 those that hang twice in `<bundle>/paddlevl/hung.json`. Both run in their own environment, not colophon's
 (paddlepaddle-gpu, CUDA): `$FGB_PADDLE_PYTHON` is its python, which runs `ocr/paddle_page.py`. Code and
 models are Apache-2.0. Surya was not tried: its weights' licence (modified OpenRAIL-M) puts its terms
-on the output, against the books' public-domain text. Kraken's CATMuS model reads Czech accents poorly (46.9% of words; 78.1% with accents ignored): never use it on Czech.
+on the output, against the books' public-domain text.
+
+**Which engines** (the editor, 2026-12-17: "pick the best choice that'll give us the same or better
+results"; the books repository's PROCESS.md stage 1). Scored as the process uses them, a word read on
+the image unless every engine agrees (`work/ocr-bench/trios.py`): errors that slip through unread and
+words to read, per 100 words, against Kraken + Tesseract: Lex, Rex 5.2 / 30 (7.0 / 33), Sinners
+4.1 / 20 (4.2 / 32), Wyclif 0.05 / 3.7 (0.35 / 4.4) for Kraken + PP-OCRv6 + PaddleOCR-VL, so that is
+the set for roman print. On Czech both PaddleOCR models drop the háček on ď and ť (buďte as budte,
+11 slips in 17 pages), which Tesseract reads, so Czech is PP-OCRv6 + Tesseract (0 slips, 4 words in
+100 to read). Kraken + Tesseract stays as the fallback when PaddleOCR cannot run. Kraken's CATMuS model reads Czech accents poorly (46.9% of words; 78.1% with accents ignored): never use it on Czech.
 
 ## Proofread (`proof/`)
 
