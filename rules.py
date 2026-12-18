@@ -22,6 +22,11 @@ places that break it (empty: kept).
                       an opening one (a straight ' inside a single quotation
                       closes it), in the ebook's text and, when pdftotext is
                       installed, in the compiled chapters
+  note_references     a note that cites another ("see note 89 above") names
+                      it by the book's own number: print and ebook number the
+                      notes through the book (2026-12-17: Wyclif's and Hus's
+                      On Simony cited notes by their number in the chapter,
+                      or by the Czech editor's, and pointed at the wrong ones)
 
   python3 rules.py BOOK_DIR      the book rules on their own
 """
@@ -128,13 +133,99 @@ def quotes_curled(tei, pdf=None):
     return out
 
 
+# "note 89", "notes 12", "note 256 above"; the number and, if given, which way
+NOTE_REF = re.compile(r"\b[Nn]otes? (\d+)(?: (above|below)\b)?")
+# a numbered note; one with a mark of its own (#footnote(numbering: ...)) takes no number
+FOOTNOTE = re.compile(r"#footnote\[")
+INCLUDE = re.compile(r'^[ \t]*#include\s+"([^"]+)"', re.M)
+# words that say nothing of what a note is about
+COMMON = set("""about above after again against also another because before being below
+between chapter compare edition editors following further gives itself letter likewise
+notes other print printed reading source their there these those though through under
+where which while within without words would""".split())
+
+
+def _closing(text, i):
+    """The index just past the ] closing the [ before i."""
+    depth = 1
+    while depth and i < len(text):
+        depth += (text[i] == "[") - (text[i] == "]")
+        i += 1
+    return i
+
+
+def _topic(text):
+    """The words a passage is about: names (a capital inside a sentence), and words
+    of seven letters or more, these by their first six letters (presented,
+    presents; provision, provisione)."""
+    words = set()
+    text = re.sub(r"#\w+", " ", text)
+    for m in re.finditer(r"[^\W\d_][\w’'-]*", text):
+        w = m.group().rstrip("’'s").rstrip("’'")
+        low = w.lower()
+        if low in COMMON:
+            continue
+        if len(w) >= 7:
+            words.add(low[:6])
+        elif w[:1].isupper() and len(w) > 2 and \
+                not re.search(r"(^|[.!?:;“‘\[(]|\n\n)\s*$", text[max(0, m.start() - 4):m.start()]):
+            words.add(low)
+    return words
+
+
+def note_references(book):
+    """Each print file's notes, numbered as it sets them; a note citing "note N"
+    must name one that exists, on the side it says (above, below), and about
+    the same thing (a name or longer word in common with N or the text it
+    hangs on)."""
+    out = []
+    for pf in sorted(Path(book).glob("*.typ")):
+        notes = []   # (file, number, the text it hangs on, the note)
+        for inc in INCLUDE.findall(pf.read_text(encoding="utf-8")):
+            f = (pf.parent / inc).resolve()
+            if not f.exists():
+                continue
+            text = f.read_text(encoding="utf-8")
+            end = 0
+            for m in FOOTNOTE.finditer(text):
+                # the text it hangs on: back to the note before, at most 300 characters
+                before = text[max(end, m.start() - 300):m.start()]
+                end = _closing(text, m.end())
+                notes.append((f, len(notes) + 1, before, text[m.end():end - 1]))
+        # a word in many of the book's notes (the source's editor, "Latin") says
+        # nothing of which note is meant
+        topics = [_topic(body + " " + before[-150:]) for _, _, before, body in notes]
+        seen = {}
+        for words in topics:
+            for w in words:
+                seen[w] = seen.get(w, 0) + 1
+        often = {w for w, c in seen.items() if c > max(3, len(notes) // 10)}
+        for f, n, before, body in notes:
+            for m in NOTE_REF.finditer(body):
+                k, way = int(m.group(1)), m.group(2)
+                where = f"{pf.name}: note {n} ({f.name}) cites note {k}"
+                if not 1 <= k <= len(notes) or k == n:
+                    out.append(f"{where}, but the book's notes run 1-{len(notes)}"
+                               if k != n else f"{where}, itself")
+                    continue
+                if (way == "above" and k > n) or (way == "below" and k < n):
+                    out.append(f"{where} {way}, but it is {'below' if k > n else 'above'}")
+                    continue
+                t_body = notes[k - 1][3]
+                if not (topics[n - 1] & topics[k - 1]) - often:
+                    out.append(f"{where}, which shares nothing with it: "
+                               f"“{' '.join(t_body.split())[:60]}”")
+    return out
+
+
 def book_rules(book, tei, pdf=None):
     """[(rule, problems)] for one book."""
     return [("spelling_archaisms", spelling_archaisms()),
             ("god_capitalized", god_capitalized(tei)),
             ("holy_name_capitalized", holy_name_capitalized(book)),
             ("sweep_clean", sweep_clean(book)),
-            ("quotes_curled", quotes_curled(tei, pdf))]
+            ("quotes_curled", quotes_curled(tei, pdf)),
+            ("note_references", note_references(book))]
 
 
 if __name__ == "__main__":

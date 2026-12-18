@@ -61,3 +61,26 @@ def test_quotes_curled(tmp_path):
     bad.write_text(TEI.format("He said, ‘I will go‘ and went."))
     assert rules.quotes_curled(ok) == []
     assert len(rules.quotes_curled(bad)) == 1
+
+
+def test_note_references(tmp_path):
+    ch = tmp_path / "chapters" / "modern"
+    ch.mkdir(parents=True)
+    (tmp_path / "book.typ").write_text('#include "chapters/modern/a.typ"\n'
+                                       '#include "chapters/modern/b.typ"\n')
+    (ch / "a.typ").write_text(
+        "Puchník bought the archbishopric.#footnote[Mikuláš Puchník was elected "
+        "archbishop of Prague in 1402.] Isaiah says, Come, buy.#footnote[Isa 55:1.]"
+        " A star.#footnote(numbering: (..) => \"*\")[Not counted.]\n")
+    (ch / "b.typ").write_text(
+        "Money for the archbishopric of Prague.#footnote[See note 1 above.]\n")
+    assert rules.note_references(tmp_path) == []
+    # the source editor's number, pointing at an unrelated note
+    (ch / "b.typ").write_text(
+        "Money for the archbishopric of Prague.#footnote[See note 2 above.]\n")
+    found = rules.note_references(tmp_path)
+    assert len(found) == 1 and "cites note 2" in found[0] and "shares nothing" in found[0]
+    # the wrong way, and past the last note
+    (ch / "b.typ").write_text("Prague.#footnote[See note 1 below.] Then.#footnote[See note 9.]\n")
+    found = rules.note_references(tmp_path)
+    assert len(found) == 2 and "it is above" in found[0] and "run 1-4" in found[1]

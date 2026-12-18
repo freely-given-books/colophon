@@ -769,7 +769,14 @@ release gates), turns lessons and the editor's standing decisions into
 checks: `spelling_archaisms` (lesson 5), `god_capitalized` (God always
 capitalized: the machine never lowercases a printed "God"; the editor may,
 for a false god), `sweep_clean` (sweep.py's spacing and semicolon hits:
-the books' thin-space lesson and lesson 12), `quotes_curled` (lesson 15).
+the books' thin-space lesson and lesson 12), `quotes_curled` (lesson 15),
+`note_references` (2026-12-17: a note citing another, "see note 89 above", names it by the book's own
+number, as print and ebook number notes through the book; per print file, the notes of its includes in
+order, a `#footnote(numbering: ...)` mark not counted; the note named must exist, lie on the side the
+note says, and share a word with it: a name inside a sentence, or a word of seven letters or more by its
+first six letters, words in more than a tenth of the book's notes not counting. Wyclif's and Hus's On
+Simony cited notes by their number in the chapter or by Novotný's: all 8 caught, none raised in the
+library's other books).
 A rule a signed book still breaks waits in `KNOWN` until that book's next
 revision. `tests/test_rules.py` breaks each rule on purpose (`uv run
 --project colophon --group dev pytest colophon/tests`; CI runs it).
