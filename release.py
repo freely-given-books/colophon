@@ -244,6 +244,7 @@ from pathlib import Path
 import coverage
 import fgb
 import packages
+import sources
 import printfacts
 
 REPO = fgb.REPO
@@ -1310,6 +1311,8 @@ def source_files(bk):
     files = [bk.tcp] if bk.tcp else []
     for pat in SOURCE_EXTRA:
         files += sorted(bk.src.glob(pat))
+    if bk.tcp:      # the transcriptions a supplement adds (<add src>)
+        files += [f for f in sources.added_files(bk.tcp) if f not in files]
     return [f for f in files if not git("check-ignore", "-q", f, check=False).returncode == 0]
 
 

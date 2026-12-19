@@ -38,11 +38,12 @@ def load(path):
         tree = thml_to_tei.convert(path)
     else:
         tree = etree.parse(str(path))
-    sup = supplement(path)
-    if sup is not None:
-        sup = etree.parse(str(sup))
+    sup_path = supplement(path)
+    if sup_path is not None:
+        sup = etree.parse(str(sup_path))
         splice(tree, sup)
         correct(tree, sup)
+        add(tree, sup, sup_path.parent)
     return tree
 
 
@@ -51,6 +52,9 @@ def load(path):
 # was made from), transcribed from another copy, and words it misread or left
 # out (corrections), kept in their own file, so the source file stays
 # untouched.  See Gouge's A68107.supplied.xml and Perkins' A09377.supplied.xml.
+# A supplement may also add whole divisions from other printings, each kept
+# in its own TEI file beside it (<add src="FILE">, see add(); Rutherford's
+# Letters: the 1675 Third Part and the letters first printed by Bonar).
 # ---------------------------------------------------------------------------
 
 T = "{http://www.tei-c.org/ns/1.0}"
@@ -232,4 +236,43 @@ def correct(tree, sup):
                 el.addnext(seg)
         if cs.find(T + "fix") is not None:
             revision(root, cid, cs.findtext(T + "desc"))
+    return tree
+
+
+def added_files(path):
+    """The files a source's supplement adds (<add src>), as paths."""
+    sup = supplement(path)
+    if sup is None:
+        return []
+    root = etree.parse(str(sup)).getroot()
+    return [sup.parent / a.get("src") for a in root.iter(T + "add")]
+
+
+def add(tree, sup, folder):
+    """Append to the source's <body> the body divisions of each file a
+    supplement names in <add src="FILE" xml:id="ID"><desc>...</desc></add>:
+    a transcription of another printing (TEI, untouched like the source),
+    for letters or parts the base printing lacks.  The divisions come after
+    the base text's, in the file's order (a book's LAYOUT may set them
+    anywhere); each carries @change="#ID", explained by a revisionDesc entry
+    made from desc.  Appending keeps every index the base text's gaps and
+    abbreviations are counted by (GAP_FIXES)."""
+    root = tree.getroot()
+    body = root.find(f".//{T}text/{T}body")
+    for a in sup.getroot().iter(T + "add"):
+        cid = a.get(XML_ID)
+        src = Path(folder) / a.get("src")
+        if not src.exists():
+            raise SystemExit(f"supplement: no file {src} to add")
+        other = etree.parse(str(src)).getroot().find(f".//{T}text/{T}body")
+        if other is None:
+            raise SystemExit(f"supplement: {src} has no <text><body>")
+        last = body[-1] if len(body) else None
+        if last is not None and not (last.tail or "").strip():
+            last.tail = "\n"
+        for div in [c for c in other if isinstance(c.tag, str) and c.tag == T + "div"]:
+            div.set("change", "#" + cid)
+            div.tail = "\n"
+            body.append(div)
+        revision(root, cid, a.findtext(T + "desc"))
     return tree
