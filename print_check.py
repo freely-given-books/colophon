@@ -240,7 +240,8 @@ def styled_lines(pdf):
 def page_layout_faults(pdf):
     """Page-fit faults a reader notices, which the template's rules do not always prevent:
     a heading left at the foot of a page (alone, or with one line of its text under it), and
-    a chapter whose last page holds only one to four lines. [message, ...]."""
+    a chapter whose last page holds only one to four lines (the book's last chapter too, whose
+    end is the last page with text). [message, ...]."""
     pages = styled_lines(pdf)
     sizes = {}
     for pg in pages:
@@ -294,6 +295,13 @@ def page_layout_faults(pdf):
         n = sum(1 for k, _ in marked[p] if k == "text")
         if 1 <= n <= 4:
             out.append(f"a chapter ends on page {p + 1} with {n} line(s)")
+    # the last chapter has no chapter after it: its end is the last page with text (a
+    # volume's lonely last page; a back page with its own chapter heading is a start)
+    last = max((i for i, pg in enumerate(marked) if any(k == "text" for k, _ in pg)), default=-1)
+    if starts and last > starts[-1]:
+        n = sum(1 for k, _ in marked[last] if k == "text")
+        if 1 <= n <= 4:
+            out.append(f"a chapter ends on page {last + 1} with {n} line(s)")
     return out
 
 

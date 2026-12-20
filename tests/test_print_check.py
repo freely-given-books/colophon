@@ -48,6 +48,21 @@ def test_short_chapter_ending(tmp_path):
     assert any(x.startswith("a chapter ends on page") for x in faults), faults
 
 
+def test_short_last_chapter_ending(tmp_path):
+    # the book's last chapter has no chapter after it: its last page is still checked
+    # (Rutherford's Letters, 2026-12-19: Volume II ended on two lines and a footnote)
+    paras = "\n\n".join([PARA] * 8)     # 31 lines on page 2, 3 on page 3
+    f = pdf(tmp_path, f"= Chapter I\n\n{PARA}\n\n= Chapter II\n\n{paras}\n\nAnd a last short line.\n")
+    faults = print_check.page_layout_faults(f)
+    assert "a chapter ends on page 3 with 3 line(s)" in faults, faults
+
+
+def test_full_last_page(tmp_path):
+    paras = "\n\n".join([PARA] * 4)
+    f = pdf(tmp_path, f"= Chapter I\n\n{PARA}\n\n= Chapter II\n\n{paras}\n")
+    assert print_check.page_layout_faults(f) == []
+
+
 def test_clean_pages(tmp_path):
     f = pdf(tmp_path, f"= Chapter I\n\n{PARA}\n\n= Chapter II\n\n{PARA}\n")
     assert print_check.page_layout_faults(f) == []
