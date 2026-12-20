@@ -57,6 +57,18 @@ def test_short_last_chapter_ending(tmp_path):
     assert "a chapter ends on page 3 with 3 line(s)" in faults, faults
 
 
+def test_short_ending_before_a_larger_title(tmp_path):
+    # a preface opened by a larger title than the chapters' (the Letters: a 33pt file title
+    # over 20pt letter heads) ends on a line or two; the page carries a running head
+    paras = "\n\n".join([PARA] * 7)
+    head = '#set page(header: context if counter(page).get().first() > 1 [#text(size: 8pt)[Running head]])\n'
+    big = '#align(center, text(size: 24pt)[Ad Lectorem])\n'
+    f = pdf(tmp_path, f"{head}#align(center, text(size: 24pt)[The Preface])\n\n{paras}\n\nA last line.\n#pagebreak()\n"
+                      f"{big}\n{PARA}\n\n= Chapter I\n\n{PARA}\n\n= Chapter II\n\n{PARA}\n\n= Chapter III\n\n{PARA}\n")
+    faults = print_check.page_layout_faults(f)
+    assert any(x.startswith("a chapter ends on page 2 with") for x in faults), faults
+
+
 def test_full_last_page(tmp_path):
     paras = "\n\n".join([PARA] * 4)
     f = pdf(tmp_path, f"= Chapter I\n\n{PARA}\n\n= Chapter II\n\n{paras}\n")

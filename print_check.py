@@ -295,10 +295,26 @@ def page_layout_faults(pdf):
         n = sum(1 for k, _ in marked[p] if k == "text")
         if 1 <= n <= 4:
             out.append(f"a chapter ends on page {p + 1} with {n} line(s)")
+    # a piece opened by a larger title than the chapters' (a preface or Ad Lectorem in the
+    # front matter, over a book whose chapters are its letters' heads) ends on the page before
+    # it; that page is the book's own only if it carries a running head (not the publisher's
+    # page or the contents)
+    big = [i for i, pg in enumerate(marked) if i not in starts
+           and any(k == "heading" and ln["size"] > chapter + 0.5 for k, ln in pg[:3])]
+    for s in big:
+        p = s - 1
+        while p >= 0 and not any(k == "text" for k, _ in marked[p]):
+            p -= 1
+        if p < 0 or p in starts or p in big or not marked[p] or marked[p][0][0] != "furniture" \
+                or not re.search(r"[^\W\d]", marked[p][0][1]["text"]):
+            continue
+        n = sum(1 for k, _ in marked[p] if k == "text")
+        if 1 <= n <= 4:
+            out.append(f"a chapter ends on page {p + 1} with {n} line(s)")
     # the last chapter has no chapter after it: its end is the last page with text (a
     # volume's lonely last page; a back page with its own chapter heading is a start)
     last = max((i for i, pg in enumerate(marked) if any(k == "text" for k, _ in pg)), default=-1)
-    if starts and last > starts[-1]:
+    if starts and last > starts[-1] and last not in big:
         n = sum(1 for k, _ in marked[last] if k == "text")
         if 1 <= n <= 4:
             out.append(f"a chapter ends on page {last + 1} with {n} line(s)")
