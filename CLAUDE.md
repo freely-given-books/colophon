@@ -529,7 +529,8 @@ last line of text are notes, so small type set in the text with text under it, O
 (D-019) in A Day of Sacred Rest, is not read as one; 0.80.1: a line opening with a verse, "4:10", the end of "Heb 4:10" carried over in Owen's argument at the foot of the Modern's p. 211, is no note's number), and lists
 page-fit faults (`page_layout_faults`, from each line's type size and weight by
 `pdftohtml -xml`): a heading left at a page's foot, alone or with one line of its
-text, and a chapter ending on one to four lines. Those are warnings ("page: ..."),
+text, and a chapter ending on one to four lines (the book's last chapter too, its end the last page with
+text: Rutherford's Letters Vol. II ended on two lines and a footnote, which the check missed before, 2026-12-19; and a piece opened by a larger title than the chapters', such as the Letters' preface before Ad Lectorem over 20pt letter heads, when the page before it carries a running head). Those are warnings ("page: ..."),
 not a release gate yet: on 2026-11-08 they found A Divine Cordial p. 126 ("Increasing
 Love to God" over one line) and 2-4 line chapter endings in most books. Template 0.5.3 puts the running head at
 0.5in (top margin 0.9in, bottom 0.6in); 0.5.4 keeps level 3/4 headings with
