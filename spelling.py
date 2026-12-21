@@ -739,7 +739,8 @@ def _fix_archaic_verb_root(word):
                 # final of "generall": give it back, unless the root lost a
                 # final e (commeth -> cometh, from come, commoner than com)
                 if len(root) > 3 and root[-1] == root[-2] and r[-1:] == root[-1] \
-                        and r[-2:-1] != r[-1:] and _freq(r + "e") <= _freq(r):
+                        and r[-2:-1] != r[-1:] and _freq(r + "e") <= _freq(r) \
+                        and not _dict_known(r + suf):   # cruelest, loyalest: American
                     r += r[-1]
                 new_root = r
             if new_root != root:

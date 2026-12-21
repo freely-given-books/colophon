@@ -22,6 +22,7 @@ def test_kept(word):
 @pytest.mark.parametrize("printed, modern", [
     ("commeth", "cometh"), ("becommeth", "becometh"), ("yeeldeth", "yieldeth"),
     ("loueth", "loveth"), ("generall", "general"),
+    ("cruellest", "cruelest"), ("loyallest", "loyalest"),
 ])
 def test_still_modernized(printed, modern):
     assert modernize_word_lower(printed) == modern
