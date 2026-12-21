@@ -49,6 +49,11 @@ def is_join_atom(el):
     return False
 
 
+def _is_eol_hyphen(p):
+    return not isinstance(p, (str, tuple)) and local(p) == "g" and \
+        p.get("ref") in ("char:EOLhyphen", "char:EOLunhyphen")
+
+
 def is_standalone_atom(el):
     """Elements that are neither word-internal nor containers."""
     n = local(el)
@@ -150,6 +155,14 @@ def tokenize(el, counters, in_note=False, parent_tok=None):
             if not isinstance(c.tag, str):
                 close()
                 toks.append(Tok("atom", el=c))
+            elif cur is not None and cur.pieces and _is_eol_hyphen(cur.pieces[-1]) and \
+                    (local(c) == "cb" or local(c) == "fw" and c.get("type") == "quote"):
+                # a column break after a line-end hyphen ("hu-|mility" at the
+                # foot of column a, two-column print such as Gill's): the word
+                # goes on in the next column, so the break sits inside it; so
+                # too a quotation mark repeated at the head of each printed
+                # line ("al-|“ways"), which else left "al" to be modernized
+                cur.pieces.append(c)
             elif is_join_atom(c):
                 if cur is None:
                     cur = Tok("word")

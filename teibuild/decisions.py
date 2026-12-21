@@ -163,6 +163,24 @@ def join_sp(words, sps=None):
     return out
 
 
+def broken_word(ts, new):
+    """A word broken at a line-end hyphen with page furniture between its
+    halves ("keep-" | catchword, page break, running head | "ing"): the
+    tokenizer keeps the halves apart, so the <pb> and <fw> stay outside any
+    <choice>. The review reads the whole word; when the halves' readings put
+    together give it, nothing was decided."""
+    if len(new) != 1:
+        return False
+    for t in ts[:-1]:
+        last = next((p for p in reversed(t.pieces) if not isinstance(p, tuple)), None)
+        if t.kind != "word" or last is None or isinstance(last, str) or \
+                local(last) != "g" or \
+                last.get("ref") not in ("char:EOLhyphen", "char:EOLunhyphen"):
+            return False
+    return "".join(t.reg if t.reg is not None else t.expanded or t.orig or ""
+                   for t in ts) == new[0]
+
+
 def apply_clusters(clusters, log, unresolved, label, placed=None, flag_of=None,
                    sp_of=None):
     """placed: target index -> [note elements] that the review puts after
@@ -197,6 +215,8 @@ def apply_clusters(clusters, log, unresolved, label, placed=None, flag_of=None,
                 ROMAN_RE.match(ts[0].expanded or "") and ts[1].orig == "." and \
                 not in_container(ts[0], ("note",)) and \
                 in_container(ts[0], ("label", "item", "list")):
+            continue
+        if len(ts) > 1 and broken_word(ts, new):
             continue
         parts = [SPLIT_RE.findall(t.reg if t.reg is not None else t.orig or "") for t in ts]
         if len(ts) == 1:

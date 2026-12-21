@@ -40,6 +40,8 @@ def piece_text(p, tok, mode):
         if mode == "exp" and idx in S.GAP_FIXES:
             return S.GAP_FIXES[idx][0]
         return d
+    if n == "fw":                          # a running quotation mark inside the word
+        return ""
     if n == "expan":
         if mode == "dipl":
             am = p.find(T + "am")

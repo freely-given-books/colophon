@@ -178,6 +178,7 @@ def load_tables(path):
     # the book's own spellings, over the shared table (e.g. Gouge keeps
     # "domestical" where the shared table has "domestic")
     import spelling
+    spelling.KEEP_DOUBLED_ETH = ns.get("KEEP_DOUBLED_ETH", False)
     for k, v in ns.get("SPELLING", {}).items():
         spelling.MANUAL[k] = v
         spelling.NAMES.pop(k, None)

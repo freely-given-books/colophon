@@ -285,7 +285,9 @@ def sections(div, first=1, last=None):
         if not isinstance(c.tag, str):
             continue
         n = local(c)
-        if n in ("head", "pb"):
+        # page furniture standing loose between the blocks (a catchword's <fw>,
+        # a milestone) is no part: it carries no reading text (check() skips it too)
+        if n in ("head", "pb", "milestone", "fw", "lb"):
             continue
         if n == "div":
             seen += 1

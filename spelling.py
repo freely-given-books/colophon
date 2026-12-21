@@ -716,6 +716,16 @@ def _oracle_letterforms(word, printed=None):
 
 # ---------------------------------------------------------------------------
 
+# A book's editorial.py sets KEEP_DOUBLED_ETH = True to turn this on (every new book should). Off by
+# default: the released books' TEI was built without it, and a change would hold back their sign-offs;
+# each takes it at its next edition (books/pending-edits, 2026-12-21).
+KEEP_DOUBLED_ETH = False
+
+# -ie, -es and -ss endings that are not Early Modern spellings (untie is not "unty", Joses not "Joss");
+# kept with KEEP_DOUBLED_ETH, for the same reason
+_KEPT_ENDINGS = {"untie", "joses", "proselytess", "jannes", "janne"}
+
+
 def _fix_archaic_verb_root(word):
     """-eth/-est is kept on purpose (it is a verb form, not a spelling), but
     the root in front of it still needs modernizing: yeeldeth -> yieldeth."""
@@ -732,6 +742,14 @@ def _fix_archaic_verb_root(word):
                 # letterform search must not make "invit" into "inuit"
                 if not _dict_known(r) and not _dict_known(root + "e"):
                     r = _oracle_letterforms(r, root) or r
+                # a final consonant doubled before the suffix is modern
+                # spelling (committeth, stirreth, beginnest), not the doubled
+                # final of "generall": give it back, unless the root lost a
+                # final e (commeth -> cometh, from come, commoner than com)
+                if KEEP_DOUBLED_ETH and len(root) > 3 and root[-1] == root[-2] and r[-1:] == root[-1] \
+                        and r[-2:-1] != r[-1:] and _freq(r + "e") <= _freq(r) \
+                        and not _dict_known(r + suf):   # cruelest, loyalest: American
+                    r += r[-1]
                 new_root = r
             if new_root != root:
                 return new_root + suf
@@ -750,7 +768,7 @@ def modernize_word_lower(word):
         return NAMES[word]
     if word in MANUAL:
         return MANUAL[word]
-    if word in DO_NOT_TOUCH:
+    if word in DO_NOT_TOUCH or KEEP_DOUBLED_ETH and word in _KEPT_ENDINGS:
         return word
 
     new = _fix_silent_e(_fix_suffixes(_fix_i_j(_fix_u_v(word))))

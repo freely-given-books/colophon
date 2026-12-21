@@ -618,7 +618,7 @@ in print, ebook and side-by-side), `LAYOUT`/`DIV_LEVELS`/`RUN_IN_DIVS`
 default (Gouge turns them on): `SPELLING` (the book's own words over the
 shared table, e.g. "domestical"), `MODERNIZE_NOTES`, `LATIN_RUNS` (Latin
 found per run of 4+ words and left as printed), `DROP_FOREIGN_GAPS`,
-`GAP_NOTES` (text for a missing-pages or unrestorable gap), `EXPAND_ETC`
+`GAP_NOTES` (text for a missing-pages or unrestorable gap), `KEEP_DOUBLED_ETH` (committeth, untie, Joses kept; set it in every new book), `EXPAND_ETC`
 ("&c." -> "etc."), `DROP_CAP_CASE` ("AS there" -> "As there"; `"opening"`, 0.74.0, a layout book, modern texts too:
 the capital words opening each layout file's first paragraph after its drop cap, "ISRAEL’S weary",
 "JESUS CHRIST is", as `#auto` case readings, Israel’s, Jesus Christ, the rest lowercase but "I"
