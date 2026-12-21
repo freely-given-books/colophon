@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import layout  # noqa: E402
 from teitok import tokenize  # noqa: E402
-from teibuild import decisions  # noqa: E402
+from teibuild import decisions, words as tw  # noqa: E402
 
 NS = 'xmlns="http://www.tei-c.org/ns/1.0"'
 HY = '<g ref="char:EOLhyphen"/>'
@@ -30,6 +30,14 @@ def test_column_break_inside_a_word_keeps_one_word():
     ws = words(f'in hu{HY}<cb n="2"/>mility, and')
     assert ["".join(x for x in w.pieces if isinstance(x, str)) for w in ws] == \
         ["in", "humility", "and"]
+
+
+def test_running_quote_mark_inside_a_word_keeps_one_word():
+    ws = words(f'shall al{HY}<fw type="quote">“</fw>ways be')
+    assert ["".join(x for x in w.pieces if isinstance(x, str)) for w in ws] == \
+        ["shall", "always", "be"]
+    tw.word_strings(ws[1])
+    assert (ws[1].orig, ws[1].expanded) == ("always", "always")
 
 
 def test_column_break_between_words_still_splits():

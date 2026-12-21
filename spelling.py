@@ -143,6 +143,8 @@ DO_NOT_TOUCH = {
     "sliver", "shiver", "silver", "deliver", "delivered",
     # from the shared table
     "consequently",
+    # -ie, -es and -ss endings that are not Early Modern spellings
+    "untie", "joses", "proselytess", "jannes", "janne",
 }
 
 # Proper names, where no dictionary can help.  Restricted to biblical and
@@ -732,6 +734,13 @@ def _fix_archaic_verb_root(word):
                 # letterform search must not make "invit" into "inuit"
                 if not _dict_known(r) and not _dict_known(root + "e"):
                     r = _oracle_letterforms(r, root) or r
+                # a final consonant doubled before the suffix is modern
+                # spelling (committeth, stirreth, beginnest), not the doubled
+                # final of "generall": give it back, unless the root lost a
+                # final e (commeth -> cometh, from come, commoner than com)
+                if len(root) > 3 and root[-1] == root[-2] and r[-1:] == root[-1] \
+                        and r[-2:-1] != r[-1:] and _freq(r + "e") <= _freq(r):
+                    r += r[-1]
                 new_root = r
             if new_root != root:
                 return new_root + suf
