@@ -7,7 +7,13 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import spelling  # noqa: E402
 from spelling import modernize_word_lower  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _on(monkeypatch):
+    monkeypatch.setattr(spelling, "KEEP_DOUBLED_ETH", True)
 
 
 @pytest.mark.parametrize("word", [
@@ -26,3 +32,8 @@ def test_kept(word):
 ])
 def test_still_modernized(printed, modern):
     assert modernize_word_lower(printed) == modern
+
+
+def test_off_by_default_for_released_books(monkeypatch):
+    monkeypatch.setattr(spelling, "KEEP_DOUBLED_ETH", False)
+    assert modernize_word_lower("committeth") == "commiteth"
