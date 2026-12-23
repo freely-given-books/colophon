@@ -213,6 +213,10 @@ def stop_mark(m):
     return m.group("lead") + m.group("r") + mark + m.group("sp") + m.group("nx")
 
 
+def ordinal(n):
+    return f"{n}" + ("th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th"))
+
+
 ROMAN_OK = re.compile(r"c{0,3}(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})")
 
 
@@ -466,6 +470,8 @@ class Converter:
         text = re.sub(rf"#emph\[((?:{NAMES_RE}|{BARE_RE}|{'|'.join(APOCRYPHA)}))\.?\][.,:;]?(?=\s(?:[ivxlc]{{1,8}}|\d{{1,3}})\.)",
                       lambda m: m.group(1) + ".", text)
 
+        # "the cxixth Psalm", "the xvth and xvith chapters"
+        text = re.sub(r"\b([ivxlc]{1,8})th\b", lambda m: ordinal(refs.roman(m.group(1))) if ROMAN_OK.fullmatch(m.group(1)) else m.group(0), text)
         # from a verse of this chapter on to another chapter: "ver. 18, 28. and iii. 7, 18."
         text = re.sub(rf"(?<!\w)((?:ver|ꝟ)\. {VSP}\.? (?:and|&) )(?=(?!v\. \d)[ivxlc]{{1,8}}\. ?\d)", r"\1ch. ", text)
         # a book of one chapter is cited by verse: "Jude, ver. 14", "Obad. ver. 10-14", "Philem. ver. 9"

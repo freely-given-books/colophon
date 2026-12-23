@@ -90,7 +90,7 @@ def line_of(ls, note):
     return "".join(line), at
 
 
-PARTS = {"ꝟ", "ver", "vers", "verse", "verses", "v", "vv", "chap", "ch", "chapter", "and", "ult", "ad", "i", "ii", "iii"}
+PARTS = {"ꝟ", "ver", "vers", "verse", "verses", "v", "vv", "chap", "ch", "chapter", "and", "ult", "ad", "i", "ii", "iii", "th", "st", "nd", "rd"}
 BARE = {n.split(" ", 1)[1] for n in refs.NAMES if re.match(r"[123] [a-z]", n)}
 TOKEN = re.compile(r"#emph\[|#footnote\[\x06\]|\\.|\d+|[^\W\d_]+|\s+|.", re.S)
 
@@ -102,7 +102,7 @@ def is_book(w):
 def is_post(w):
     """An ordinary word: the same in both forms of the line, so that the references stand between two of them."""
     return w[:1].isalpha() and not is_book(w) and w.lower() not in PARTS and w not in ("of", "Solomon") \
-        and not (w.islower() and refstyle.ROMAN_OK.fullmatch(w)) or w == "\x06"
+        and not (w.islower() and refstyle.ROMAN_OK.fullmatch(w[:-2] if w.endswith("th") and len(w) > 2 else w)) or w == "\x06"
 
 
 def tokens(s):
@@ -126,7 +126,7 @@ def items(toks, printed):
                 b -= 1
             out.append(toks[b][1])
             fresh = True
-        elif w.lower() in PARTS and w.lower() not in ("and", "ult", "ad", "i", "ii", "iii") and not (printed and w == "v" and (fresh or nxt == ".")):
+        elif w.lower() in PARTS and w.lower() not in ("and", "ult", "ad", "i", "ii", "iii", "th", "st", "nd", "rd") and not (printed and w == "v" and (fresh or nxt == ".")):
             if not fresh or not w.lower().startswith("v"):      # "Jude, ver. 14" is one reference
                 out.append(at)
             fresh = w.lower().startswith("ch")
@@ -218,8 +218,6 @@ def rebuild(block, ls):
 def style(block, conv, log):
     ls = leaves(block)
     old, at = line_of(ls, local(block) == "note")
-    if not re.search(r"\d", old):
-        return 0
     new = conv.line(old, "")
     if new == old:
         return 0

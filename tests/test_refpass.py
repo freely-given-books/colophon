@@ -32,6 +32,7 @@ def both(xml, here="Acts"):
     (f"see {I % 'Is.'} xii. 3. {I % 'John'} vii. 38. and so", "see Isa 12:3; John 7:38, and so"),
     (f"teachers, {I % 'Jude'}, ver. 14. who", "teachers, Jude 14, who"),
     ("in 1 " + I % "Maccab." + " xii. 20, 21. it is", "in 1 Macc 12:20, 21; it is"),
+    ("appears by the cxixth " + I % "Psalm" + ", and the iid list; both the first", "appears by the 119th Psalm, and the iid list; both the first"),
     (f"{I % 'the offspring of David, Rev.'} v. 5. and", "the offspring of David, Rev 5:5, and"),
 ])
 def test_both_layers(printed, modern):
