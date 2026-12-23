@@ -26,6 +26,7 @@ this script reads the arguments and runs them.
 """
 
 import argparse
+import os
 import copy
 import re
 import sys
@@ -35,6 +36,7 @@ from lxml import etree
 sys.path.insert(0, str(Path(__file__).parent))
 from teitok import T, local, tokenize  # noqa: E402
 import reviewparse  # noqa: E402
+import refpass  # noqa: E402
 import refstyle  # noqa: E402
 import layout  # noqa: E402
 import library  # noqa: E402
@@ -258,6 +260,12 @@ def build_layout(args, tree, root, text, toks, files, cfg=None):
     smallcaps_phrases(root, S.SMALLCAPS_PHRASES)
     mark_diagrams(root)
     refstyle.mark_readings(text)
+    # NO_REFSTYLE=1: the first build, from which the review copy is drawn off with its references as printed
+    if (cfg or {}).get("REFSTYLE") and not os.environ.get("NO_REFSTYLE"):
+        done, missing, left = refpass.apply(text, cfg["REFSTYLE"])
+        print(f"references in the modern style: {done}; no such verse, as printed: {len(missing)}; left: {len(left)}")
+        for x in left[:40]:
+            print("  left:", *x[1:], sep=" | ")
     add_header(root, args.editor)
     write_tei(tree, args.out)
     if args.report:

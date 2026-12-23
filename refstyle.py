@@ -28,6 +28,13 @@ the TEI as reg readings (the orig layer keeps them as printed):
              "ch. 14:31" ("Ver." / "Chap." opening a sentence: "Verse",
              "Chapter"); "verse 5" written out and Latin "cap." are kept
 
+--chains (Gill's folio): references that run on through several chapters ("Isa.
+xlix. 14, 15. and liv. 7, 8. and lvii. 17." -> "Isa 49:14, 15 and 54:7, 8 and
+57:17"; "ch. viii. 22. and ix. 1."), a book's name in italic with its stop
+outside ("#emph[Matt]. xiii. 14"), the Apocrypha ("1 Maccab. xii. 20" -> "1
+Macc 12:20"), an em dash in a range, the verse sign ("ꝟ. 5"), and the
+headings ("CHAP. LIII." -> "Chapter 53").
+
 A reference whose chapter or verse the KJV doesn't have is left as printed
 and listed (refs.py lists them too). Without --write, only the report.
 """
@@ -99,7 +106,7 @@ CLOSE_IN = r"(?(c1)|(?(c2)|(?(open)\]?|(?(nopen)\]?))))"
 ONE = rf"{NUM}(?!\d|#(?!footnote\b)|:\d|(?!ff\b)[a-z])(?:\s?[-–]\s?{NUM}|\.?\s(?:ad\s)?ult(?=\.))?"
 
 
-def ref_re(stops):
+def ref_re(stops, chains=False):
     if stops:
         item = rf"(?:\s?,|\.(?:\s?(?:and|&))?|\s(?:and|&)){CLOSE_IN}\s?{NEXT_BOOK}{ONE}"
     else:
@@ -107,7 +114,7 @@ def ref_re(stops):
                 rf"|\.?\s?(?:and|&){CLOSE_IN}\s?{NUM}\.\s?{ONE})")
     # an italic may hold the book's name ("#emph[Gen.] 31. 42", Gouge) or the
     # whole reference ("2 #emph[Cor. 12. 7.]"): the reference comes out roman
-    return re.compile(
+    pattern = (
         rf"(?<![\w.])(?:(?P<num>[123])(?:\\?\.)?\s(?P<nopen>#emph\[)?(?P<bare>{BARE_RE})"
         rf"|(?P<open>#emph\[(?P<paren>\()?)?(?P<book>{NAMES_RE}))(?P<stop>\.?)"
         rf"(?(open)(?P<c1>\])?|(?(nopen)(?P<c2>\])?))\s?"
@@ -116,6 +123,9 @@ def ref_re(stops):
         rf"(?P<vs>{ONE}(?:{item})*|ult(?=\.))(?P<ff>ff\b)?)?"
         rf"(?P<more>(?:\s?;\s?(?:{NUM}|{ROMAN})(?:\s?[.:]\s?)(?:{VLIST}))*)"
         rf"(?P<end>\.?)(?!\w|:\w)")
+    if chains:      # "Isa. xii. 3. John vii. 38": in a print that sets "1 John" without a stop, a stop parts them
+        pattern = pattern.replace(NEXT_BOOK, NEXT_BOOK.replace(r"(?:\\?\.)?", "", 1)).replace(r"(?P<num>[123])(?:\\?\.)?\s", r"(?P<num>[123])\s")
+    return re.compile(pattern)
 
 
 REF_RE = ref_re(False)
@@ -128,7 +138,7 @@ CLOSE_RE = re.compile(rf"(\s\(?)((?:[123]\\?\.?\s?(?:{BARE_RE})|{NAMES_RE})\.?)\
 PARTIAL_RE = re.compile(
     rf"(?<![\w.])(?P<w>ver|vers|v|Ver|Vers|V|chap|Chap|ch|Ch)\.\s?(?P<a>{NUM}|{ROMAN})"
     rf"(?:(?P<sep>\s?[.:]\s?)(?P<b>{VLIST}))?(?P<rest>(?:\s?[-–]\s?{NUM}|\s?,\s?{NUM})*)"
-    rf"(?P<end>\.?)(?![\w:])")
+    rf"(?P<end>\.?)(?!\w|:\w)")
 
 
 def canon_of(name):
@@ -170,10 +180,47 @@ def ends_sentence(after):
     return not s or not (s[0].islower() or s[0] in ",;:)")
 
 
+# --chains
+APOCRYPHA = {"Tobit": "Tob", "Tob": "Tob", "Judith": "Jdt", "Wisd": "Wis", "Wisdom": "Wis", "Ecclesiasticus": "Sir", "Ecclus": "Sir",
+             "Baruch": "Bar", "Esdras": "Esd", "Esd": "Esd", "Esdr": "Esd", "Maccabees": "Macc", "Maccab": "Macc", "Macc": "Macc", "Mac": "Macc"}
+SBL = "|".join(re.escape(n) for n in sorted(set(ABBR.values()) | set(refs.BOOKS) | {"Psalm"}, key=len, reverse=True))
+VS1 = r"\d{1,3}(?:[–-]\d{1,3})?"
+VSN = rf"{VS1}(?:, {VS1})*"
+VSP = rf"{VS1}(?:(?:, ?| and )(?![123] (?:#emph\[)?[A-Z])(?!{VS1}[:.]\s?\d){VS1})*"
+RUN_RE = re.compile(
+    rf"(?P<pre>(?<![\w.])(?:(?P<book>{SBL})|(?P<rel>ch\.|Chapter)) \d{{1,3}}(?::{VSN})?(?:(?:;|,? and) \d{{1,3}}(?::{VSN})?)*)"
+    rf"(?P<sep>[.,;\x05]?\s(?:and\s|&\s)?)(?P<ch>[ivxlc]{{1,8}})(?:\.|(?=[,;:)\]]))(?:\s?(?P<vs>{VSP}))?(?P<end>\.?)(?!\w|:\w)")
+# Gill's stop after a reference is also the comma or semicolon of his sentence ("are described, ver. 1, 2, 3. the numerous
+# increase"): kept as \x05 while the line is read, then turned into the mark the sentence needs
+STOPPED_RE = re.compile(
+    rf"(?P<lead>(?:[A-Za-z’]+,?\s(?:#emph\[)?|[,;:(]\s?){{0,5}})(?P<r>(?:{SBL}|(?:[1-4] )?(?:{'|'.join(sorted(set(APOCRYPHA.values())))})|vv?\.|ch\.|Verses?|Chapter) \d(?:[\d:,–;]| (?=\d)| and (?=\d))*)"
+    rf"\x05(?P<sp>\s*)(?P<nx>(?:#emph\[)?[\w’]*)")
+LINKS = set("and or but nor yet so for which who whom whose where when whereby wherefore wherein whereas as that than though tho’ because since if hence even not only also then while whilst unless until till".split())
+RUNS = set("is was are were be been has have had do does did shall will may might can could should would must to of in on by with from unto upon into at before after above below being according compared agreeable".split())
+
+
+def stop_mark(m):
+    word = m.group("nx").replace("#emph[", "").lower()
+    par = bool(re.search(r"[,;:(]\s?$", m.group("lead")) or re.search(r"\b(?:[Ss]ee|compare|[Vv]id|agreeable|according|agreeably|answerable|compared)\b[^,;:]*$", m.group("lead")))
+    if not word:
+        mark = ""
+    elif word in RUNS:
+        mark = "," if par and word not in ("of", "is", "was", "are", "were") else ""
+    elif word in LINKS:
+        mark = ","
+    else:
+        mark = "," if re.search(r"(?:ed|ing)$", word) else ";"
+    return m.group("lead") + m.group("r") + mark + m.group("sp") + m.group("nx")
+
+
+ROMAN_OK = re.compile(r"c{0,3}(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})")
+
+
 class Converter:
-    def __init__(self, bible, stops=False):
+    def __init__(self, bible, stops=False, chains=False, here=None):
+        self.chains, self.here = chains, here
         self.bible = bible
-        self.ref_re = ref_re(stops)
+        self.ref_re = ref_re(stops, chains)
         self.log = []
         self.prose_end = None
 
@@ -354,6 +401,8 @@ class Converter:
         end = m.group("end")
         if end and ends_sentence(line[m.end():]):
             new += "."
+        elif end and self.chains:
+            new += "\x05"
         if (m.group("open") or m.group("nopen")) and not (m.group("c1") or m.group("c2")) \
                 and not closed:
             new = (m.group("open") or m.group("nopen")) + new   # the italic goes on to its "]"
@@ -400,12 +449,78 @@ class Converter:
         end = m.group("end")
         if end and ends_sentence(line[m.end():]):
             new += "."
+        elif end and self.chains:
+            new += "\x05"
         if new != m.group(0):
             self.log.append((where, "partial", m.group(0), new))
         return new
 
+    def before(self, text, where):
+        """--chains, before the references are read: Gill's printing habits brought to the forms the tool knows."""
+        h = re.fullmatch(r"(=+ )CHAP(?:TER|\.)?\s*([IVXLC]+)\.?\s*", text)
+        if h:
+            return f"{h.group(1)}Chapter {refs.roman(h.group(2))}"
+        text = re.sub(r"(?<=\d)\s?—\s?(?=\d)", "–", text)
+        text = re.sub(r"\bJonas(?=\.?\]?\.? [ivxlc]+\.)", "Jonah", re.sub(r"\bHagg(?=\.\]?\.? [ivxlc]+\.)", "Hag", text))
+        # the stop outside the italic; the name roman with the rest
+        text = re.sub(rf"#emph\[((?:{NAMES_RE}|{BARE_RE}|{'|'.join(APOCRYPHA)}))\.?\][.,:;]?(?=\s(?:[ivxlc]{{1,8}}|\d{{1,3}})\.)",
+                      lambda m: m.group(1) + ".", text)
+
+        # from a verse of this chapter on to another chapter: "ver. 18, 28. and iii. 7, 18."
+        text = re.sub(rf"(?<!\w)((?:ver|ꝟ)\. {VSP}\.? (?:and|&) )(?=(?!v\. \d)[ivxlc]{{1,8}}\. ?\d)", r"\1ch. ", text)
+        # a book of one chapter is cited by verse: "Jude, ver. 14", "Obad. ver. 10-14", "Philem. ver. 9"
+        text = re.sub(rf"(?:#emph\[)?\b(Jude?|Obad|Obadiah|Philem|Philemon|[23] John)\.?\]?[.,]? (?:ver|ꝟ)\. ({VSP})(\.?)(?!\w|:\w)",
+                      lambda m: f"{ABBR[canon_of('Jude' if m.group(1).startswith('Jud') else m.group(1))]} {norm_verses(m.group(2))}"
+                      + (("." if ends_sentence(text[m.end():]) else "\x05") if m.group(3) else ""), text)
+
+        def apoc(m):
+            if not ROMAN_OK.fullmatch(m.group(3)):
+                return m.group(0)
+            name = (m.group(1) or "") + APOCRYPHA[m.group(2)]
+            new = f"{name} {refs.roman(m.group(3))}" + (f":{norm_verses(m.group(4))}" if m.group(4) else "")
+            new += ("." if ends_sentence(text[m.end():]) else "\x05") if m.group(5) else ""
+            self.log.append((where, "citation", m.group(0), new))
+            return new
+        text = re.sub(rf"(?<![\w.])([1-4] )?({'|'.join(sorted(APOCRYPHA, key=len, reverse=True))})\.?,? (?:ch?\. )?([ivxlc]{{1,8}})\.(?: ({VSP}))?(\.?)(?!\w|:\w)", apoc, text)
+        # the verse sign: a verse's own opening, or "ver." within the text
+        text = re.sub(r"^ꝟ([.,]) (?=\d)", r"Ver. ", text)
+        return re.sub(r"ꝟ[.,] (?=\d)", "ver. ", text)
+
+    def run_on(self, text, where):
+        """--chains, after them: the further chapters of the same book."""
+        def one(m):
+            ch, sep, vs = m.group("ch"), m.group("sep"), m.group("vs")
+            if not ROMAN_OK.fullmatch(ch) or (len(ch) == 1 and not re.search(r"and|&|,|;", sep) and not vs):
+                return m.group(0)
+            if not vs and not re.search(r"and|&", sep):
+                return m.group(0)
+            canon = self.here if m.group("rel") else canon_of(m.group("book")) or m.group("book")
+            c = refs.roman(ch)
+            vs = norm_verses(vs) if vs else ""
+            if not canon or not self.valid(canon, c, vs):
+                self.log.append((where, "missing", m.group(0), ""))
+                return m.group(0)
+            new = m.group("pre") + (" and " if re.search(r"and|&", sep) else "; ") + f"{c}" + (f":{vs}" if vs else "")
+            if m.group("end") or not m.group("vs") and text[m.end() - 1] == ".":
+                new += "." if ends_sentence(text[m.end():]) else "\x05"
+            self.log.append((where, "citation", m.group(0), new))
+            return new
+        def verse(m):       # the verse in small Roman numerals too: "Ezek. xxix. iii."
+            canon, v = canon_of(m.group(2)) or m.group(2), refs.roman(m.group(4)) if ROMAN_OK.fullmatch(m.group(4)) else 0
+            return f"{m.group(1)}:{v}" + ("." if ends_sentence(text[m.end():]) else "\x05") if v and self.valid(canon, int(m.group(3)), str(v)) else m.group(0)
+        text = re.sub(rf"((?<![\w.])({SBL}) (\d{{1,3}}))[.\x05] ([ivxlc]{{1,7}})\.(?!\s?\d)", verse, text)
+        while True:
+            new = RUN_RE.sub(one, text)
+            if new == text:
+                return text
+            text = new
+
     def line(self, text, where):
         self.prose_end = None
+        if self.chains:
+            if text.startswith("== "):
+                return text
+            text = self.before(text, where)
         # "#emph[... his people, Deut.] 6. 7": the italic closes before the book
         text = CLOSE_RE.sub(r"]\1\2\3", text)
         # a numbered book's number left italic ("#emph[1] John 3:2", Gouge)
@@ -421,7 +536,16 @@ class Converter:
             if new == text:
                 break
             text = new
-        return PARTIAL_RE.sub(lambda m: self.partial(m, text, where), text)
+        if self.chains:      # "ch. viii. 22" first: its further chapters follow it ("and ix. 1")
+            text = PARTIAL_RE.sub(lambda m: self.partial(m, text, where) if m.group("w").lower().startswith("c") else m.group(0), text)
+            text = self.run_on(text, where)
+        text = PARTIAL_RE.sub(lambda m: self.partial(m, text, where), text)
+        if self.chains:
+            text = re.sub(r"\x05(?=\s*(?:$|[,;:.)\]]))", "", text)
+            text = STOPPED_RE.sub(stop_mark, text).replace("\x05", "")
+            # a list of references: "Matt 3:3. Mark 1:3. Luke 3:4." -> "Matt 3:3; Mark 1:3; Luke 3:4."
+            text = re.sub(rf"((?<![\w.])(?:{SBL}|ch\.) \d{{1,3}}(?::[\d,– ]*\d)?(?:(?:;| and) \d{{1,3}}:[\d,– ]*\d)*)\.(?= (?:{SBL}) \d)", r"\1;", text)
+        return text
 
 
 # ---------------------------------------------------------------------------
@@ -624,9 +748,11 @@ def main():
     ap.add_argument("--write", action="store_true")
     ap.add_argument("--stops", action="store_true",
                     help='verses set off by stops ("Eph. 6. 5. 6. 7.": Perkins, Gouge, Brooks)')
+    ap.add_argument("--chains", action="store_true", help="Gill's folio: references that run on through several chapters, and his headings")
+    ap.add_argument("--here", help='--chains: the Bible book commented on ("ch. iii. 5" is its chapter)')
     ap.add_argument("--report")
     a = ap.parse_args()
-    conv = Converter(refs.load("kjv"), a.stops)
+    conv = Converter(refs.load("kjv"), a.stops, a.chains, a.here)
     book = Path(a.book)
     for f in sorted((book / "chapters" / "typ").rglob("*.typ")):
         lines = f.read_text(encoding="utf-8").split("\n")
