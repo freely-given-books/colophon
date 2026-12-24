@@ -33,6 +33,8 @@ def both(xml, here="Acts"):
     (f"teachers, {I % 'Jude'}, ver. 14. who", "teachers, Jude 14, who"),
     ("in 1 " + I % "Maccab." + " xii. 20, 21. it is", "in 1 Macc 12:20, 21; it is"),
     ("appears by the cxixth " + I % "Psalm" + ", and the iid list; both the first", "appears by the 119th Psalm, and the iid list; both the first"),
+    ("Phormio, Act. 4. Sc. 4. introit; Equites, Act. 1. \u017fc. 3. p. 307. &amp; Act. 4. Sc. 1.", "Phormio, Act. 4. Sc. 4. introit; Equites, Act. 1. \u017fc. 3. p. 307. & Act. 4. Sc. 1."),
+    ("Hecyra, Act 3. Scen. 4. and Acts iii. 4.", "Hecyra, Act 3. Scen. 4. and Acts 3:4."),
     (f"{I % 'the offspring of David, Rev.'} v. 5. and", "the offspring of David, Rev 5:5, and"),
 ])
 def test_both_layers(printed, modern):

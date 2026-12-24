@@ -319,6 +319,8 @@ class Converter:
         canon = canon_of(book)
         if not canon:
             return m.group(0)
+        if canon == "Acts" and re.match(r"[\s.,&]*(?:S|\u017f)c(?:en)?(?:e|a)?\b", line[m.end("ch"):]):
+            return m.group(0)          # "Terent. Phormio, Act. 4. Sc. 4.": a play
         if book.lower().replace(" ", "") in WORDLIKE and not m.group("stop") \
                 and not m.group("vs") and canon != "Psalms":
             return m.group(0)          # "John 3", "Job 4" with no verse: a name
