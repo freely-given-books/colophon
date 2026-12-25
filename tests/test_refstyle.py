@@ -28,3 +28,11 @@ def test_numbers_in_prose_stay():
     # a number after the chapter is a verse only before a stop, comma or note
     for s in ("read Ps 23 5 times over", "Gen 1 and 2 tell it", "Ps 119 9 ways"):
         assert ":" not in CONV.line(s, "t")
+
+
+def test_further_chapters_without_a_book_to_check():
+    # "ch." of a book named earlier, and the Apocrypha: the second chapter's numerals follow the first's
+    conv = refstyle.Converter(refs.load("kjv"), chains=True)
+    assert "ch. 1:1, 28 and 8:3, 5" in conv.line("jealousy, and others, ch. i. 1, 28. and viii. 3, 5. So Daniel", "t")
+    assert "1 Macc 1:1 and 8:5" in conv.line("called king of Cittim, 1 Macc. i. 1. and viii. 5. so", "t")
+    assert "1 Macc 1:1 and 5:7" in conv.line("see 1 Macc. i. 1. and v. 7. so", "t")

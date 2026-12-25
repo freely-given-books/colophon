@@ -188,7 +188,7 @@ VS1 = r"\d{1,3}(?:[–-]\d{1,3})?"
 VSN = rf"{VS1}(?:, {VS1})*"
 VSP = rf"{VS1}(?:(?:, ?| and )(?![123] (?:#emph\[)?[A-Z])(?!{VS1}[:.]\s?\d){VS1})*"
 RUN_RE = re.compile(
-    rf"(?P<pre>(?<![\w.])(?:(?P<book>{SBL})|(?P<rel>ch\.|Chapter)) \d{{1,3}}(?::{VSN})?(?:(?:;|,? and) \d{{1,3}}(?::{VSN})?)*)"
+    rf"(?P<pre>(?<![\w.])(?:(?P<book>{SBL}|(?:[1-4] )?(?:{'|'.join(sorted(set(APOCRYPHA.values())))}))|(?P<rel>ch\.|Chapter)) \d{{1,3}}(?::{VSN})?(?:(?:;|,? and) \d{{1,3}}(?::{VSN})?)*)"
     rf"(?P<sep>[.,;\x05]?\s(?:and\s|&\s)?)(?P<ch>[ivxlc]{{1,8}})(?:\.|(?=[,;:)\]]))(?:\s?(?P<vs>{VSP}))?(?P<end>\.?)(?!\w|:\w)")
 # Gill's stop after a reference is also the comma or semicolon of his sentence ("are described, ver. 1, 2, 3. the numerous
 # increase"): kept as \x05 while the line is read, then turned into the mark the sentence needs
@@ -513,7 +513,10 @@ class Converter:
             canon = self.here if m.group("rel") else canon_of(m.group("book")) or m.group("book")
             c = refs.roman(ch)
             vs = norm_verses(vs) if vs else ""
-            if not canon or not self.valid(canon, c, vs):
+            # "ch. iv. 13. and ix. 2." of a book named earlier in the sentence, or of the Apocrypha: no verses to
+            # check it against, but the numerals follow the first half's
+            unknown = m.group("rel") or canon not in self.bible
+            if not unknown and not self.valid(canon, c, vs):
                 self.log.append((where, "missing", m.group(0), ""))
                 return m.group(0)
             new = m.group("pre") + (" and " if re.search(r"and|&", sep) else "; ") + f"{c}" + (f":{vs}" if vs else "")
