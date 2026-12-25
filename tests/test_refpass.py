@@ -45,3 +45,10 @@ def test_heading():
     t = etree.fromstring('<text xmlns="http://www.tei-c.org/ns/1.0"><div><head>CHAP. LIII.</head></div></text>')
     refpass.apply(t, {"chains": True, "here": "Isaiah"})
     assert refstyle.layer_text(t, refstyle.READING) == "Chapter 53" and refstyle.layer_text(t, refstyle.PRINTED) == "CHAP. LIII."
+
+
+@pytest.mark.parametrize("printed, modern", [("PSALM XC.", "Psalm 90"), ("PSAL. LXXIV.", "Psalm 74"), ("PSALM I,", "Psalm 1")])
+def test_psalm_heading(printed, modern):
+    t = etree.fromstring(f'<text xmlns="http://www.tei-c.org/ns/1.0"><div><head>{printed}</head></div></text>')
+    refpass.apply(t, {"chains": True, "here": "Psalms"})
+    assert refstyle.layer_text(t, refstyle.READING) == modern and refstyle.layer_text(t, refstyle.PRINTED) == printed

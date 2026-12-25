@@ -33,7 +33,7 @@ xlix. 14, 15. and liv. 7, 8. and lvii. 17." -> "Isa 49:14, 15 and 54:7, 8 and
 57:17"; "ch. viii. 22. and ix. 1."), a book's name in italic with its stop
 outside ("#emph[Matt]. xiii. 14"), the Apocrypha ("1 Maccab. xii. 20" -> "1
 Macc 12:20"), an em dash in a range, the verse sign ("ꝟ. 5"), and the
-headings ("CHAP. LIII." -> "Chapter 53").
+headings ("CHAP. LIII." -> "Chapter 53", "PSALM XC." -> "Psalm 90").
 
 A reference whose chapter or verse the KJV doesn't have is left as printed
 and listed (refs.py lists them too). Without --write, only the report.
@@ -217,6 +217,8 @@ def ordinal(n):
     return f"{n}" + ("th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th"))
 
 
+# "PSALM XC.", "P S A L. LXXIV.", "PSALM I,"
+PSALM_HEAD = re.compile(r"\s*P ?S\.? ?A ?L ?(?:M[.,]?|\.)\s*([IVXLC]+)[.,]?\s*")
 ROMAN_OK = re.compile(r"c{0,3}(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})")
 
 
@@ -466,6 +468,12 @@ class Converter:
         h = re.fullmatch(r"(=+ )CHAP(?:TER|\.)?\s*([IVXLC]+)\.?\s*", text)
         if h:
             return f"{h.group(1)}Chapter {refs.roman(h.group(2))}"
+        h = re.match(r"=+ ", text)
+        if h and (m := PSALM_HEAD.fullmatch(text[h.end():])):
+            return f"{h.group(0)}Psalm {refs.roman(m.group(1))}"
+        # a psalm named in the sentence: "the title of psalm vi, and", "Psalm xlv. title"
+        text = re.sub(r"\b([Pp]salm) ([ivxlc]+)\b(?:\.(?= [a-z]))?(?!\.? ?\d|\. [ivxlc]+\.)",
+                      lambda m: f"{m.group(1)} {refs.roman(m.group(2))}" if ROMAN_OK.fullmatch(m.group(2)) else m.group(0), text)
         text = re.sub(r"(?<=\d)\s?—\s?(?=\d)", "–", text)
         text = re.sub(r"\bJonas(?=\.?\]?\.? [ivxlc]+\.)", "Jonah", re.sub(r"\bHagg(?=\.\]?\.? [ivxlc]+\.)", "Hag", text))
         # the stop outside the italic; the name roman with the rest
