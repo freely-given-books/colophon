@@ -35,6 +35,8 @@ def both(xml, here="Acts"):
     ("appears by the cxixth " + I % "Psalm" + ", and the iid list; both the first", "appears by the 119th Psalm, and the iid list; both the first"),
     ("Phormio, Act. 4. Sc. 4. introit; Equites, Act. 1. \u017fc. 3. p. 307. &amp; Act. 4. Sc. 1.", "Phormio, Act. 4. Sc. 4. introit; Equites, Act. 1. \u017fc. 3. p. 307. & Act. 4. Sc. 1."),
     ("Hecyra, Act 3. Scen. 4. and Acts iii. 4.", "Hecyra, Act 3. Scen. 4. and Acts 3:4."),
+    (f"or Christ, {I % 'chap.'} iv. 13. and viii. 10. the means", "or Christ, ch. 4:13 and 8:10; the means"),
+    (f"see {I % 'chap.'} xvi. 24.", "see ch. 16:24."),
     (f"{I % 'the offspring of David, Rev.'} v. 5. and", "the offspring of David, Rev 5:5, and"),
 ])
 def test_both_layers(printed, modern):

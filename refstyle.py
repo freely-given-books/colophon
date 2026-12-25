@@ -537,6 +537,8 @@ class Converter:
             if text.startswith("== "):
                 return text
             text = self.before(text, where)
+            # "see #emph[chap.] iv. 13." (Gill's vol. 4): the word in italic, as a book's name is
+            text = re.sub(rf"#emph\[([Cc]hap|[Cc]h|[Vv]er)\.?\]\.?(?=\s(?:{ROMAN}|{NUM})\b)", r"\1.", text)
         # "#emph[... his people, Deut.] 6. 7": the italic closes before the book
         text = CLOSE_RE.sub(r"]\1\2\3", text)
         # a numbered book's number left italic ("#emph[1] John 3:2", Gouge)
