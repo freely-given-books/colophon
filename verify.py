@@ -23,12 +23,15 @@ What it checks
      editor's standing decisions, as checks).
 
 Exit code is 0 when 1, 2, 3, 6 (and 4/5 when run) pass. Step 2 is strict:
-chapters/typ must be what the TEI gives back (// comment lines aside), so
+chapters/typ must be what the TEI gives back (// comment lines aside, and the
+references as printed where REFSTYLE turns them at the end of the build), so
 the print edition and the ebook, both made from the TEI, cannot drift apart.
 """
 
 import argparse
+import html
 import os
+import re
 try:
     import cydifflib as difflib     # difflib compiled: the same matches, faster
 except ImportError:
@@ -46,8 +49,8 @@ import sources
 import reviewparse  # noqa: E402
 
 
-def run(*args):
-    r = subprocess.run([str(a) for a in args], capture_output=True, text=True)
+def run(*args, env=None):
+    r = subprocess.run([str(a) for a in args], capture_output=True, text=True, env=env)
     if r.returncode:
         sys.exit(f"command failed: {' '.join(map(str, args))}\n{r.stdout}{r.stderr}")
     return r.stdout + r.stderr
@@ -100,9 +103,13 @@ def main():
 
     # 1. rebuild
     rebuilt = tmp / "rebuilt.tei.xml"
-    print(run(sys.executable, HERE / "build_tei.py", tcp, rebuilt,
-              "--review", chapters, "--report", tmp / "report.md").strip())
     a_txt = tei.read_text(encoding="utf-8")
+    # the name the header credits is the book's own (Gill's masters: the press)
+    credited = re.search(r'<name xml:id="editor">([^<]*)</name>', a_txt)
+    build = [sys.executable, HERE / "build_tei.py", tcp]
+    given = ["--review", chapters, "--report", tmp / "report.md",
+             *(["--editor", html.unescape(credited.group(1))] if credited else [])]
+    print(run(*build, rebuilt, *given).strip())
     b_txt = rebuilt.read_text(encoding="utf-8")
     # the revisionDesc date differs between runs; ignore that line
     norm = lambda s: "\n".join(l for l in s.split("\n") if 'xml:id="review"' not in l)
@@ -112,7 +119,16 @@ def main():
 
     # 2. reg layer vs chapters/typ
     reg = tmp / "reg"
-    run(sys.executable, HERE / "tei_extract.py", tei, reg, "--layer", "reg")
+    # REFSTYLE puts the references in the modern style as the build's last step, over what
+    # chapters/typ says ("John xii. 38."): the text to compare is the same build without it
+    # ([1] has the committed TEI equal to the build with it)
+    reviewed = tei
+    if layout.settings(tei).get("REFSTYLE"):
+        reviewed = tmp / "as-reviewed" / tei.name
+        reviewed.parent.mkdir()
+        shutil.copy(src / "editorial.py", reviewed.parent)     # its LAYOUT
+        run(*build, reviewed, *given, env={**os.environ, "NO_REFSTYLE": "1"})
+    run(sys.executable, HERE / "tei_extract.py", reviewed, reg, "--layer", "reg")
     differ, first = [], {}
     for f in chapter_files(chapters):
         mine = strip_comments((chapters / f).read_text()).replace("\n\n\n", "\n\n")
@@ -165,6 +181,9 @@ def main():
     # imports such as "../../common.typ" resolve
     bk = tmp / "book"
     (bk / "chapters").mkdir(parents=True)
+    if reviewed != tei:         # what the TEI itself gives, its last step included
+        reg = tmp / "reg-final"
+        run(sys.executable, HERE / "tei_extract.py", tei, reg, "--layer", "reg")
     shutil.copytree(reg, bk / "chapters" / "typ")
     for f in book.glob("*.typ"):
         shutil.copy(f, bk / f.name)
