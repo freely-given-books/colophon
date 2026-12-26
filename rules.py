@@ -89,9 +89,10 @@ def god_capitalized(tei):
     return out
 
 
-# "holy" lowercased in the divine name, not as the adjective after a possessive, "that" or "and"
-HOLY_NAME = re.compile(r"(?<!\bhis )(?<!\bthy )(?<!\bthat )(?<!\bmy )(?<!\bour )(?<!\byour )"
-                       r"(?<!\bher )(?<!\band )\bholy (?:Ghost\b|Spirit\b)|\bholy Ghost\b")
+# "holy" lowercased in the divine name, not as the adjective after a possessive, "that", "this"
+# or "and", nor in "holy Father, holy Son, holy Spirit" (Gill on Joshua 24:19)
+HOLY_NAME = re.compile(r"(?<!\b[Hh]is )(?<!\b[Tt]hy )(?<!\b[Tt]hat )(?<!\b[Tt]his )(?<!\b[Mm]y )(?<!\b[Oo]ur )"
+                       r"(?<!\b[Yy]our )(?<!\b[Hh]er )(?<!\band )(?<!\bholy Son, )\bholy (?:Ghost\b|Spirit\b)|\bholy Ghost\b")
 
 
 def holy_name_capitalized(book):

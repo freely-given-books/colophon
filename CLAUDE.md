@@ -492,6 +492,12 @@ print_check.py cannot follow: the print file publishes `[marker's page, first pa
 each note as a `<note-pages>` metadata, and `fgb.note_faults` reads it with `typst query` (exact;
 Typst's own positions). site.json leaves a set out: books.freely.giving has nothing to list it under.
 
+**References turned at the end of the build** (`REFSTYLE` in a book's `editorial.py`; `refpass.py`,
+`refstyle.py --chains`; colophon 0.89.0, Gill's masters): `chapters/typ` keeps the references as
+printed ("John xii. 38.") and the build's last step makes each a choice whose reading is "John 12:38".
+`NO_REFSTYLE=1` leaves the step out (the build a review copy is drawn from, and verify.py's step 2).
+verify.py rebuilds with the name the committed header credits, whatever the library's setting.
+
 A **one-book volume** (`one_book = true` in `volume.toml`, opt-in; A Surprising Work of God,
 the editor's decision of 2026-12-05) is one book everywhere, not a print volume of books with
 their own releases. `fgb.Book.volume_epub` gives it EPUB settings (its title and author,

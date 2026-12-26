@@ -41,6 +41,10 @@ def test_holy_name_capitalized(tmp_path):
                                "his holy Ghost? no: the good and holy Spirit.\n")
     found = rules.holy_name_capitalized(tmp_path)
     assert len(found) == 1 and "his holy Ghost" in found[0]
+    (typ / "a.typ").write_text("My holy Spirit, as the Targum; this holy Spirit, or promised Spirit; holy Father, "
+                               "holy Son, holy Spirit, as the one God: and the holy Spirit says.\n")
+    found = rules.holy_name_capitalized(tmp_path)
+    assert len(found) == 1 and "the holy Spirit says" in found[0]
     (typ / "b.typ").write_text("grieve not the holy Spirit of God\n")
     assert len(rules.holy_name_capitalized(tmp_path)) == 2
 
