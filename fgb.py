@@ -123,6 +123,26 @@ book's title (tei_epub.py with several TEIs), and its reader and comparison
 pages. ./fgb release treats it as a book made of its books' folders: its
 RELEASE.toml lists their sources, its gates run on their TEIs too, and they
 have no release of their own (release.py).
+
+A print set is a paperback set (one volume or several) made from masters that
+are not books of this library on their own (Gill's Exposition: one TEI for
+each book of the Bible, read on the commentary site). Its volume.toml names
+their folders under books/, at any depth, as texts in place of books:
+
+  title = "Exposition of the New Testament"
+  author = "John Gill"
+  texts = ["john-gill/exposition/matthew", ...]
+  print = ["<folder>-vol-1.typ", ...]     # one per volume
+  covers = ["cover-vol-1.typ", ...]
+  inside = 1.125                  # optional: the inside margin chosen, where it
+                                  # is wider than Lulu's least for the pages
+  note_pages = true               # optional: the notes are lettered afresh on each
+                                  # page, and the print files say where each is set
+                                  # (a <note-pages> metadata: note_faults)
+
+Print only, with its own year and description for the site; ./fgb release
+lists the masters' sources in its RELEASE.toml, runs the TEI gates on them and
+holds the set back when one of them changes (release.py).
 """
 
 import argparse
@@ -210,7 +230,7 @@ class Book:
         if (path / VOLUME).exists():
             import tomllib
             self.volume = tomllib.loads((path / VOLUME).read_text(encoding="utf-8"))
-            self.cfg = {k.upper(): self.volume[k] for k in ("print", "covers")
+            self.cfg = {k.upper(): self.volume[k] for k in ("print", "covers", "inside", "note_pages")
                         if self.volume.get(k)}
             if self.one_book:
                 self.cfg["EPUB"] = self.volume_epub()
@@ -226,6 +246,11 @@ class Book:
         """A print volume's books, as Book folders beside it (in the same
         checkout: a sign-off's build has its own)."""
         return [self.dir.parent.parent / p for p in self.parts()]
+
+    def texts(self):
+        """A print set's masters (volume.toml texts), as folders of the same
+        checkout; [] for any other book or volume."""
+        return [self.dir.parent.parent / p for p in (self.volume or {}).get("texts", [])]
 
     def volume_epub(self):
         """A one-book volume's EPUB settings, as a book's EPUB in editorial.py:
@@ -938,7 +963,12 @@ def build_pdf(bk, outdir, covers=False, problems=None, root=REPO, volumes=None,
         run("typst", "compile", "--root", root, *extra, src, out, cwd=bk.dir, env=bk.env())
         outs.append(out)
         if f in files:
-            found = lulu_check(out)
+            found = lulu_check(out, bk.cfg.get("INSIDE"), not bk.cfg.get("NOTE_PAGES"))
+            if bk.cfg.get("NOTE_PAGES"):
+                notes = note_faults(bk, src, root)
+                for p in notes:
+                    print(f"lulu: WARNING {p}")
+                found += notes
             if problems is not None:
                 problems += [f"{out.name}: {p}" for p in found]
             geometry[f] = pdf_geometry(out)
@@ -960,13 +990,34 @@ def build_pdf(bk, outdir, covers=False, problems=None, root=REPO, volumes=None,
     return outs
 
 
-def lulu_check(pdf):
+def note_faults(bk, src, root=REPO):
+    """The footnotes set on another page than their marker, or broken over a page, of a
+    print file that says where its notes are: a metadata labelled <note-pages> holding
+    [marker's page, first page, last page] for each note, pages counted from the first
+    leaf. Exact, where print_check.py reads the notes' numbers off the PDF."""
+    import json
+    rows = json.loads(run("typst", "query", "--root", root, src, "<note-pages>", "--field",
+                          "value", "--one", cwd=bk.dir, env=bk.env(), quiet=True))
+    out, count = {}, lambda n: f" ({n} of them)" if n > 1 else ""
+    for mark, first, last in rows:
+        if first != mark:
+            k = f"a footnote is set on page {first}, its marker on page {mark}"
+            out[k] = out.get(k, 0) + 1
+        if last != first:
+            k = f"a footnote is broken over from page {first} to page {last}"
+            out[k] = out.get(k, 0) + 1
+    return [k + count(n) for k, n in out.items()]
+
+
+def lulu_check(pdf, inside=None, numbered=True):
     """Lulu's interior rules on a built print PDF (print_check.py): nothing
     within 0.5in of the trim, the inside margin Lulu's for the page count.
     A broken rule is reported, not fatal: the PDF is still worth looking at
-    (a release, which is, takes the problems returned)."""
+    (a release, which is, takes the problems returned). inside: the inside
+    margin the book chose, if wider than Lulu's; numbered: its notes are
+    numbered through the book (print_check.check)."""
     import print_check
-    problems, summary = print_check.check(pdf)
+    problems, summary = print_check.check(pdf, inside, numbered)
     print(f"lulu: {summary}")
     for p in problems:
         print(f"lulu: WARNING {p}")
@@ -1082,10 +1133,17 @@ def volume_problems(path):
     nothing): its books must be books on the TEI pipeline, and its print files
     include nothing from any other book's folder."""
     bk = Book(path)
-    why = [f"{VOLUME}: no {k}" for k in ("title", "books") if not bk.volume.get(k)]
-    parts = bk.parts()
+    texts = (bk.volume or {}).get("texts", [])
+    why = [f"{VOLUME}: no {k}" for k in ("title", "texts" if texts else "books")
+           if not bk.volume.get(k)]
+    if texts and (bk.parts() or bk.one_book):
+        why.append(f"{VOLUME}: a print set has texts, not books or one_book")
+    for t, d in zip(texts, bk.texts()):
+        if not any((d / "source").glob("*.tei.xml")):
+            why.append(f"{VOLUME}: {t} has no source/*.tei.xml")
+    parts = bk.parts() + texts
     for p in parts:
-        if REPO / "books" / p not in books():
+        if p not in texts and REPO / "books" / p not in books():
             why.append(f"{VOLUME}: {p} is not a book on the TEI pipeline")
     for f in bk.cfg.get("PRINT") or [bk.dir.name + ".typ"]:
         if not (bk.dir / f).exists():
@@ -1169,7 +1227,8 @@ def cmd_build(a):
                 files += build_pdf(bk, outdir, covers=True, volumes=vols)
             if bk.volume and not bk.one_book:
                 # print only: its books' ebooks are their own
-                print(f"a print volume of {', '.join(bk.parts())}: no EPUB")
+                print(f"a print {'set' if bk.texts() else 'volume'} of "
+                      f"{', '.join(bk.parts() or bk.volume.get('texts', []))}: no EPUB")
             elif "epub" in kinds:
                 epubs = build_epub(bk, outdir, volumes=vols)
                 files += epubs + build_web(bk, outdir, files + epubs)

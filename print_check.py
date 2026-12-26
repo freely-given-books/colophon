@@ -321,8 +321,13 @@ def page_layout_faults(pdf):
     return out
 
 
-def check(pdf):
-    """(problems, summary) for one PDF."""
+def check(pdf, inside_margin=None, numbered=True):
+    """(problems, summary) for one PDF. inside_margin: the margin the book
+    chose, where it is wider than Lulu's for its pages (a set whose volumes
+    share one). numbered: False for a book whose notes are not numbered through
+    it (lettered afresh on each page: Gill's), so the checks that follow the
+    numbers do not apply; its print file says where its notes are (fgb.py
+    note_faults)."""
     pages = pages_of(pdf)
     n = len(pages)
     problems, edges = [], {"top": [], "bottom": [], "outside": []}
@@ -346,15 +351,17 @@ def check(pdf):
             problems.append(f"{len(bad)} page(s) print within {SAFETY}in of the {k} "
                             f"edge (closest {v:.2f}in, page {i})")
     got = statistics.median(inside) if inside else 0
-    want = lulu_inside(n)
+    want = max(lulu_inside(n), inside_margin or 0)
     if abs(got - want) > TOLERANCE:
-        problems.append(f"inside margin {got:.3f}in; Lulu's for {n} pages is {want}in")
-    for num, at, mark in stray_footnotes(pdf):
+        problems.append(f"inside margin {got:.3f}in; " +
+                        (f"Lulu's for {n} pages is {want}in" if want == lulu_inside(n)
+                         else f"the book's own is {want}in"))
+    for num, at, mark in stray_footnotes(pdf) if numbered else []:
         problems.append(f"footnote {num} is set on page {at}, its marker on page {mark}")
-    for at, words in split_footnotes(pdf):
+    for at, words in split_footnotes(pdf) if numbered else []:
         problems.append(f"a footnote is broken over to page {at}: “{words[:50]}”")
     closest = {k: min(v for v, _ in vals) for k, vals in edges.items() if vals}
-    summary = (f"{n} pages, inside {got:.3f}in (Lulu {want}in); closest to the trim: " +
+    summary = (f"{n} pages, inside {got:.3f}in (Lulu {lulu_inside(n)}in); closest to the trim: " +
                ", ".join(f"{k} {v:.2f}in" for k, v in closest.items()))
     return problems, summary
 

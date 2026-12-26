@@ -305,7 +305,8 @@ def site_manifest(rel):
     (default ["classic"]), so the site's sync needs no hand edits. Lulu links,
     slugs, notes and those come from books/publishing.toml. A print volume (no
     ebook: Owen on Sin) is not an edition the site can list, so it goes under
-    print_volumes, with its books and Lulu link, not under books."""
+    print_volumes, with its books and Lulu link, not under books. A print set
+    (volume.toml texts) is left out: it has neither an ebook nor such books."""
     cat = json.loads((rel / "catalog.json").read_text(encoding="utf-8"))
     pub = tomllib.loads(PUBLISHING.read_text(encoding="utf-8")) if PUBLISHING.exists() else {}
     books, print_volumes = [], []
@@ -327,6 +328,9 @@ def site_manifest(rel):
             # table says (not its tags: a Modern English edition is "modernized")
             p = {**{k: v for k, v in pub.get(b["book"], {}).items()
                     if k in ("year", "description", "volume_descriptions")}, **p}
+        if b.get("set"):
+            # a print set (Gill's Exposition): no ebook, and no book of theirs to list it under
+            continue
         if not any(kind(f["name"]) == "epub" for f in b["files"]):
             # a print volume: its books are editions of their own, with their ebooks
             volume = REPO / "books" / b["book"] / "volume.toml"
