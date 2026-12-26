@@ -217,6 +217,8 @@ def apply_clusters(clusters, log, unresolved, label, placed=None, flag_of=None,
                 in_container(ts[0], ("label", "item", "list")):
             continue
         if len(ts) > 1 and broken_word(ts, new):
+            for els in inner.values():      # a note after a word divided over a page: after its last half
+                ts[-1].extra.setdefault("notes_after", []).extend(els)
             continue
         parts = [SPLIT_RE.findall(t.reg if t.reg is not None else t.orig or "") for t in ts]
         if len(ts) == 1:
@@ -238,7 +240,7 @@ def apply_clusters(clusters, log, unresolved, label, placed=None, flag_of=None,
         if sibs is None or any(t.parent is not par for t in ts):
             # the tokens sit in different elements (e.g. an italic name and
             # a roman 's): share the reviewed text out over them instead
-            if distribute(ts, new, log, label, idxs, mark, joined(new, idxs)):
+            if distribute(ts, new, log, label, idxs, mark, joined(new, idxs), inner):
                 continue
             unresolved.append((label, " ".join(t.reg or t.orig for t in ts), join_tokens(new)))
             continue
@@ -281,9 +283,10 @@ def space_between(a, b, limit=60):
     return False
 
 
-def distribute(ts, new, log, label, idxs=None, mark=None, tgt=None):
+def distribute(ts, new, log, label, idxs=None, mark=None, tgt=None, inner=None):
     """Cut the reviewed text into one piece per source token, by aligning
-    characters, and apply each piece to its token."""
+    characters, and apply each piece to its token. inner: word of `new` -> the notes and
+    anchors that stand after it; each goes after the token that ends the word."""
     cur = [(t.reg if t.reg is not None else t.orig or "") for t in ts]
     src = "".join(cur)
     tgt = tgt if tgt is not None else join_tokens(new)
@@ -359,4 +362,8 @@ def distribute(ts, new, log, label, idxs=None, mark=None, tgt=None):
             owners.setdefault(k, []).append(idxs[w_i])
         for k, t in enumerate(ts):
             mark(t, owners.get(k, []))
+        for w_i, els in (inner or {}).items():
+            last = starts[w_i] + len(new[w_i]) - 1
+            k = next((n for n, b in enumerate(bounds) if last < b), len(ts) - 1)
+            ts[k].extra.setdefault("notes_after", []).extend(els)
     return True

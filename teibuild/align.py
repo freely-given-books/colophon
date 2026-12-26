@@ -10,6 +10,7 @@ import re
 import unicodedata
 
 import teibuild  # noqa: F401  (puts colophon on sys.path)
+from teitok import local  # noqa: E402
 
 from teibuild.settings import NUMERAL_RE  # noqa: E402
 from teibuild.state import SPLIT_RE  # noqa: E402
@@ -117,6 +118,27 @@ def punct_after_deletion(ops, src):
     return [o for o in out if o is not None]
 
 
+def added_before_italic(ops, src, tgt):
+    """A passage the review adds before an italic ("... xv. 28. [And he bore ... ii. 24.] | And made
+    intercession") whose first word is also the italic's: difflib keeps the first "And" and adds the
+    rest after it, inside the italic. Keep the last one, so that the passage stands before the italic."""
+    out = list(ops)
+    for k in range(1, len(out)):
+        (o1, a1, a2, b1, b2), (o2, i1, i2, j1, j2) = out[k - 1], out[k]
+        if o1 != "equal" or o2 != "insert" or a2 - a1 < 2 or src[a2 - 1][1] != "w" or \
+                tgt[j2 - 1][0] != src[a2 - 1][0]:
+            continue
+        tok = src[a2 - 1][2]
+        par = tok.parent
+        if par is None or par.el is None or par.kind != "container" or local(par.el) != "hi" or \
+                next((c for c in par.children if c.kind != "space"), None) is not tok:
+            continue
+        out[k - 1] = ("equal", a1, a2 - 1, b1, b2 - 1)
+        out[k] = ("insert", a2 - 1, a2 - 1, b2 - 1, j2 - 1)
+        out.insert(k + 1, ("equal", a2 - 1, a2, j2 - 1, j2))
+    return out
+
+
 GREEK = re.compile(r"[\u0370-\u03ff\u1f00-\u1fff]")
 
 
@@ -156,7 +178,8 @@ def align(src, tgt, report, label, owner=None):
             for j in idxs:
                 owner[j] = tok
 
-    for op, i1, i2, j1, j2 in split_marks(punct_after_deletion(numeral_stops(sm.get_opcodes(), src, tgt), src), src, tgt):
+    ops = added_before_italic(sm.get_opcodes(), src, tgt)
+    for op, i1, i2, j1, j2 in split_marks(punct_after_deletion(numeral_stops(ops, src, tgt), src), src, tgt):
         S = src[i1:i2]
         R = tgt[j1:j2]
         Sw = [s for s in S if s[1] == "w"]

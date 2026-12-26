@@ -38,6 +38,13 @@ def both(xml, here="Acts"):
     (f"or Christ, {I % 'chap.'} iv. 13. and viii. 10. the means", "or Christ, ch. 4:13 and 8:10; the means"),
     (f"see {I % 'chap.'} xvi. 24.", "see ch. 16:24."),
     (f"{I % 'the offspring of David, Rev.'} v. 5. and", "the offspring of David, Rev 5:5, and"),
+    (f"half tribe of {I % 'Manasseh, Deut'}. iii. 12, 13. and being", "half tribe of Manasseh, Deut 3:12, 13, and being"),
+    (f"a type of Christ, {I % 'Gen'}.xlix.10. {I % 'John'} iii. 26.", "a type of Christ, Gen 49:10; John 3:26."),
+    (f"to {I % 'chap.'}v. 1. from", "to ch. 5:1 from"),
+    ("out of prison, see ch xxxvii. 2. and xli. 46. but", "out of prison, see ch. 37:2 and 41:46, but"),
+    (f"his sister, ch, xxx. 1. giving", "his sister, ch. 30:1, giving"),
+    (f"see 2 {I % 'Sam.'} viii. 1 {I % 'Kings'} iv. 24. which", "see 2 Sam 8; 1 Kgs 4:24, which"),
+    (f"as in 1 {I % 'Cor.'} xv. 1 {I % 'Thess.'} iv. the righteous", "as in 1 Corinthians 15; 1 Thess 4; the righteous"),
 ])
 def test_both_layers(printed, modern):
     assert both(printed) == modern

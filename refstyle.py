@@ -123,6 +123,8 @@ def ref_re(stops, chains=False):
         rf"(?P<vs>{ONE}(?:{item})*|ult(?=\.))(?P<ff>ff\b)?)?"
         rf"(?P<more>(?:\s?;\s?(?:{NUM}|{ROMAN})(?:\s?[.:]\s?)(?:{VLIST}))*)"
         rf"(?P<end>\.?)(?!\w|:\w)")
+    if chains:      # "2 Sam. viii. 1 Kings iv. 24": the number is the next book's, not a verse
+        pattern = pattern.replace("(?P<vs>", "(?P<vs>" + NEXT_BOOK)
     if chains:      # "Isa. xii. 3. John vii. 38": in a print that sets "1 John" without a stop, a stop parts them
         pattern = pattern.replace(NEXT_BOOK, NEXT_BOOK.replace(r"(?:\\?\.)?", "", 1)).replace(r"(?P<num>[123])(?:\\?\.)?\s", r"(?P<num>[123])\s")
     return re.compile(pattern)
@@ -486,6 +488,14 @@ class Converter:
                       lambda m: f"{m.group(1)} {refs.roman(m.group(2))}" if ROMAN_OK.fullmatch(m.group(2)) else m.group(0), text)
         text = re.sub(r"(?<=\d)\s?—\s?(?=\d)", "–", text)
         text = re.sub(r"\bJonas(?=\.?\]?\.? [ivxlc]+\.)", "Jonah", re.sub(r"\bHagg(?=\.\]?\.? [ivxlc]+\.)", "Hag", text))
+        names = rf"(?:{NAMES_RE}|(?:[123] )?(?:{BARE_RE}))"
+        # no space after the name or "chap." ("Gen.xlix.10.", "chap.]v. 1"); "ch" without its stop, or with a comma
+        text = re.sub(rf"(?<![\w.])((?:#emph\[)?(?:{names}|[Cc]hap|[Cc]h)(?:\.\]?|\]\.))(?=([ivxlc]{{1,8}})\.\s?\d)",
+                      lambda m: m.group(1) + " " if ROMAN_OK.fullmatch(m.group(2)) else m.group(0), text)
+        text = re.sub(rf"((?<![\w.])(?:#emph\[)?(?:{names}|[Cc]hap|[Cc]h)(?:\.\]?|\]\.) [ivxlc]{{1,8}}\.)(?=\d)", r"\1 ", text)
+        text = re.sub(r"\b([Cc]h),? (?=([ivxlc]{1,8})\.)", lambda m: m.group(1) + ". " if ROMAN_OK.fullmatch(m.group(2)) else m.group(0), text)
+        # the name last in a longer italic, its stop outside: "#emph[Manasseh, Deut]. iii. 12"
+        text = re.sub(rf"(?<=[^\[] )({names})\]\.(?=\s(?:[ivxlc]{{1,8}}|\d{{1,3}})\.)", r"\1.]", text)
         # the stop outside the italic; the name roman with the rest
         text = re.sub(rf"#emph\[((?:{NAMES_RE}|{BARE_RE}|{'|'.join(APOCRYPHA)}))\.?\][.,:;]?(?=\s(?:[ivxlc]{{1,8}}|\d{{1,3}})\.)",
                       lambda m: m.group(1) + ".", text)
