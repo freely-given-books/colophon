@@ -480,6 +480,18 @@ under `print_volumes` with `unit` and `edition` "modern". Point versions as the 
 (print unchanged page for page only).
 A volume without a `-modern` print file is as before.
 
+A **print set** (colophon 0.89.0; Gill's Exposition, New Testament and Old) is a `volume.toml`
+with `texts` in place of `books`: paperbacks made from masters that are not books of this library
+on their own (`books/john-gill/exposition/<book>/`, a folder deeper than a book). One release unit
+for all its volumes, print only, with its own `year` and `description` in `publishing.toml`.
+`fgb.Book.texts`, `release.set_texts` and `held_with` (its masters are held, checked with verify.py
+and kept in `stable` with it); `record` writes its `[[source]]` entries from the masters' TEI
+headers, again whenever a source changed. `inside` is an inside margin wider than Lulu's least,
+shared by the set. `note_pages = true` is for notes lettered afresh on each page, which
+print_check.py cannot follow: the print file publishes `[marker's page, first page, last page]` of
+each note as a `<note-pages>` metadata, and `fgb.note_faults` reads it with `typst query` (exact;
+Typst's own positions). site.json leaves a set out: books.freely.giving has nothing to list it under.
+
 A **one-book volume** (`one_book = true` in `volume.toml`, opt-in; A Surprising Work of God,
 the editor's decision of 2026-12-05) is one book everywhere, not a print volume of books with
 their own releases. `fgb.Book.volume_epub` gives it EPUB settings (its title and author,
