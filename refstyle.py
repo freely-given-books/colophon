@@ -188,8 +188,8 @@ VS1 = r"\d{1,3}(?:[–-]\d{1,3})?"
 VSN = rf"{VS1}(?:, {VS1})*"
 VSP = rf"{VS1}(?:(?:, ?| and )(?![123] (?:#emph\[)?[A-Z])(?!{VS1}[:.]\s?\d){VS1})*"
 RUN_RE = re.compile(
-    rf"(?P<pre>(?<![\w.])(?:(?P<book>{SBL}|(?:[1-4] )?(?:{'|'.join(sorted(set(APOCRYPHA.values())))}))|(?P<rel>ch\.|Chapter)) \d{{1,3}}(?::{VSN})?(?:(?:;|,? and) \d{{1,3}}(?::{VSN})?)*)"
-    rf"(?P<sep>[.,;\x05]?\s(?:and\s|&\s)?)(?P<ch>[ivxlc]{{1,8}})(?:\.|(?=[,;:)\]]))(?:\s?(?P<vs>{VSP}))?(?P<end>\.?)(?!\w|:\w)")
+    rf"(?P<pre>(?<![\w.])(?:(?P<book>{SBL}|(?:[1-4] )?(?:{'|'.join(sorted(set(APOCRYPHA.values())))}))|(?P<rel>ch\.|Chapter)) \d{{1,3}}(?::{VSN})?(?:(?:;|,? and|,) \d{{1,3}}(?::{VSN})?)*)"
+    rf"(?P<sep>[.,;\x05]?\s(?:and\s|&\s)?|,)(?P<ch>[ivxlc]{{1,8}})(?:\.|(?=[,;:)\]]))(?:\s?(?P<vs>{VSP}))?(?P<end>\.?)(?!\w|:\w)")
 # Gill's stop after a reference is also the comma or semicolon of his sentence ("are described, ver. 1, 2, 3. the numerous
 # increase"): kept as \x05 while the line is read, then turned into the mark the sentence needs
 STOPPED_RE = re.compile(
@@ -506,9 +506,14 @@ class Converter:
         """--chains, after them: the further chapters of the same book."""
         def one(m):
             ch, sep, vs = m.group("ch"), m.group("sep"), m.group("vs")
-            if not ROMAN_OK.fullmatch(ch) or (len(ch) == 1 and not re.search(r"and|&|,|;", sep) and not vs):
+            if not ROMAN_OK.fullmatch(ch):
                 return m.group(0)
-            if not vs and not re.search(r"and|&", sep):
+            # "ch. xxi. xxii. xxiii.": whole chapters one after another, without "and"
+            last = re.search(r"(?:^|[ ;])(?<!:)(\d{1,3})$", m.group("pre"))
+            chapters = last and not vs and refs.roman(ch) > int(last.group(1)) and (len(ch) > 1 or refs.roman(ch) == int(last.group(1)) + 1)
+            if len(ch) == 1 and not re.search(r"and|&|,|;", sep) and not vs and not chapters:
+                return m.group(0)
+            if not vs and not re.search(r"and|&", sep) and not chapters:
                 return m.group(0)
             canon = self.here if m.group("rel") else canon_of(m.group("book")) or m.group("book")
             c = refs.roman(ch)
@@ -519,7 +524,7 @@ class Converter:
             if not unknown and not self.valid(canon, c, vs):
                 self.log.append((where, "missing", m.group(0), ""))
                 return m.group(0)
-            new = m.group("pre") + (" and " if re.search(r"and|&", sep) else "; ") + f"{c}" + (f":{vs}" if vs else "")
+            new = m.group("pre") + (" and " if re.search(r"and|&", sep) else ", " if chapters else "; ") + f"{c}" + (f":{vs}" if vs else "")
             if m.group("end") or not m.group("vs") and text[m.end() - 1] == ".":
                 new += "." if ends_sentence(text[m.end():]) else "\x05"
             self.log.append((where, "citation", m.group(0), new))

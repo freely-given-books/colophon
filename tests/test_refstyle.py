@@ -36,3 +36,6 @@ def test_further_chapters_without_a_book_to_check():
     assert "ch. 1:1, 28 and 8:3, 5" in conv.line("jealousy, and others, ch. i. 1, 28. and viii. 3, 5. So Daniel", "t")
     assert "1 Macc 1:1 and 8:5" in conv.line("called king of Cittim, 1 Macc. i. 1. and viii. 5. so", "t")
     assert "1 Macc 1:1 and 5:7" in conv.line("see 1 Macc. i. 1. and v. 7. so", "t")
+    # whole chapters one after another, without "and"
+    assert "ch. 37, 38, 39" in conv.line("of which in ch. xxxvii. xxxviii. xxxix. In this chapter", "t")
+    assert "xii" not in conv.line("see ch. xi. xii. and xiii. of this", "t")
