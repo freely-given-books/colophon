@@ -39,3 +39,10 @@ def test_further_chapters_without_a_book_to_check():
     # whole chapters one after another, without "and"
     assert "ch. 37, 38, 39" in conv.line("of which in ch. xxxvii. xxxviii. xxxix. In this chapter", "t")
     assert "xii" not in conv.line("see ch. xi. xii. and xiii. of this", "t")
+
+
+def test_one_heading_over_several_chapters():
+    assert refstyle.chapters_head("CHAP. XVIII, XIX, XX, XXI.") == "18–21"
+    assert refstyle.chapters_head("CHAP. IX. and X.") == "9–10"
+    assert refstyle.chapters_head("CHAP. IX.") is None
+    assert refstyle.chapters_head("CHAP. IX. and XII.") is None

@@ -324,15 +324,18 @@ def apply(text, setting):
     for e in sorted(blocks, key=lambda e: local(e) != "note"):
         if local(e) == "head":
             m = re.fullmatch(r"\s*C\s?H\s?A\s?P\s?\.?\s*([IVXLC]+)\s*\.?\s*", "".join(e.itertext()))
-            word = "Chapter"
-            if not m:
+            word, number = "Chapter", None
+            both = refstyle.chapters_head("".join(e.itertext()))      # one comment on several chapters
+            if both:
+                m, word, number = True, "Chapters", both
+            elif not m:
                 m, word = refstyle.PSALM_HEAD.fullmatch("".join(e.itertext())), "Psalm"
             if m and not len(e):
                 printed, e.text = e.text, None
                 c = etree.SubElement(e, T + "choice")
                 etree.SubElement(c, T + "orig").text = printed
                 r = etree.SubElement(c, T + "reg", resp="#auto", type="reference")
-                r.text = f"{word} {refs.roman(m.group(1))}"
+                r.text = f"{word} {number or refs.roman(m.group(1))}"
                 n += 1
             continue
         n += style(e, conv, log)

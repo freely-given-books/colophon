@@ -199,6 +199,13 @@ LINKS = set("and or but nor yet so for which who whom whose where when whereby w
 RUNS = set("is was are were be been has have had do does did shall will may might can could should would must to of in on by with from unto upon into at before after above below being according compared agreeable".split())
 
 
+def chapters_head(s):
+    """One comment on several chapters: "CHAP. XVIII, XIX, XX, XXI." -> "18–21"; None if it is not such a heading."""
+    h = re.fullmatch(r"\s*CHAP(?:TER|\.)?\s*([IVXLC]+(?:(?:,|\.? and|\.? &) [IVXLC]+)+)\.?\s*", s)
+    ns = [refs.roman(x) for x in re.findall(r"[IVXLC]+", h.group(1))] if h else []
+    return f"{ns[0]}–{ns[-1]}" if ns and ns == list(range(ns[0], ns[-1] + 1)) else None
+
+
 def stop_mark(m):
     word = m.group("nx").replace("#emph[", "").lower()
     par = bool(re.search(r"[,;:(]\s?$", m.group("lead")) or re.search(r"\b(?:[Ss]ee|compare|[Vv]id|agreeable|according|agreeably|answerable|compared)\b[^,;:]*$", m.group("lead")))
@@ -465,6 +472,9 @@ class Converter:
 
     def before(self, text, where):
         """--chains, before the references are read: Gill's printing habits brought to the forms the tool knows."""
+        h = re.match(r"=+ ", text)
+        if h and (both := chapters_head(text[h.end():])):
+            return f"{h.group(0)}Chapters {both}"
         h = re.fullmatch(r"(=+ )CHAP(?:TER|\.)?\s*([IVXLC]+)\.?\s*", text)
         if h:
             return f"{h.group(1)}Chapter {refs.roman(h.group(2))}"
