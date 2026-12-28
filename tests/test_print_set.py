@@ -127,3 +127,35 @@ def test_wider_inside_margin(monkeypatch):
     assert len(print_check.check("x")[0]) == 2
     assert print_check.check("x", 1.125, False)[0] == []
     assert "the book's own is 1.3in" in print_check.check("x", 1.3, False)[0][0]
+
+
+def test_master_that_is_its_own_source(lib):
+    root, d, g = lib
+    (root / "books/a/work/one/source/one.tcp.xml").unlink()
+    bk = fgb.Book(root / "books/a/work/one")
+    assert [f.name for f in release.source_files(bk)] == ["one.tei.xml"]
+    release.record_set(d)
+    text = (d / "RELEASE.toml").read_text()
+    assert "../work/one/source/one.tei.xml" in text and "../work/two/source/two.tcp.xml" in text
+
+
+def test_maker_says_whether_the_print_text_is_the_masters(lib):
+    root, d, g = lib
+    assert fgb.Book(d).made() == []                 # no maker: nothing to ask
+    toml = d / "volume.toml"
+    toml.write_text(toml.read_text() + 'maker = "make.py"\n')
+    assert fgb.Book(d).made() == ["volume.toml: no maker make.py"]
+    (d / "make.py").write_text("import sys\nsys.exit('stale: one.typ' if '--check' in sys.argv else 0)\n")
+    assert fgb.Book(d).made() == ["make.py --check: stale: one.typ"]
+    (d / "make.py").write_text("print('fine')\n")
+    assert fgb.Book(d).made() == []
+
+
+def test_own_source_checks_its_links(tmp_path, capsys):
+    import verify
+    tei = tmp_path / "x.tei.xml"
+    tei.write_text('<TEI><p xml:id="a" corresp="#b"/><p xml:id="b" corresp="#a"/></TEI>')
+    assert verify.own_source(tei, None, None)
+    tei.write_text('<TEI><p xml:id="a" corresp="#gone"/></TEI>')
+    assert not verify.own_source(tei, None, None)
+    assert "corresp=#gone" in capsys.readouterr().out

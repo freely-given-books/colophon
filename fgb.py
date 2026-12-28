@@ -139,6 +139,13 @@ their folders under books/, at any depth, as texts in place of books:
   note_pages = true               # optional: the notes are lettered afresh on each
                                   # page, and the print files say where each is set
                                   # (a <note-pages> metadata: note_faults)
+  maker = "make.py"               # optional: a script of the set's own that writes
+                                  # its print text from the masters; run with --check
+                                  # it exits 1 if that text is not what they give
+
+A master with no transcription beside it (source/ holds only its TEI: Jerome's
+commentaries, our own typing and translation) is its own source: verify.py checks
+its schema and its links, and the set's RELEASE.toml lists the TEI itself.
 
 Print only, with its own year and description for the site; ./fgb release
 lists the masters' sources in its RELEASE.toml, runs the TEI gates on them and
@@ -251,6 +258,19 @@ class Book:
         """A print set's masters (volume.toml texts), as folders of the same
         checkout; [] for any other book or volume."""
         return [self.dir.parent.parent / p for p in (self.volume or {}).get("texts", [])]
+
+    def made(self):
+        """What is wrong with the print text a set's own script makes from its
+        masters (volume.toml maker; [] if nothing, or no such script)."""
+        maker = (self.volume or {}).get("maker")
+        if not maker:
+            return []
+        if not (self.dir / maker).is_file():
+            return [f"{VOLUME}: no maker {maker}"]
+        r = subprocess.run([PY, str(self.dir / maker), "--check"], capture_output=True,
+                           text=True)
+        return [] if r.returncode == 0 else \
+            [f"{maker} --check: " + ((r.stdout + r.stderr).strip()[-300:] or "failed")]
 
     def volume_epub(self):
         """A one-book volume's EPUB settings, as a book's EPUB in editorial.py:
@@ -529,9 +549,32 @@ def cmd_coverage(a):
 def cmd_check(a):
     if a.all:
         sys.exit(check_all(a.jobs))
-    bk = Book(find_book(a.book))
+    bk = Book(find_book(a.book, volumes_too=True))
+    if bk.volume and not bk.texts():
+        sys.exit(f"{bk.name} is a print volume: check its books ({', '.join(bk.parts())})")
+    if bk.texts():
+        sys.exit(check_set(bk))
     r = subprocess.run([PY, str(HERE / "verify.py"), str(bk.dir)])
     sys.exit(r.returncode)
+
+
+def check_set(bk):
+    """A print set's masters, verify.py on each, and its print text (made)."""
+    import concurrent.futures as cf
+    failed = 0
+    with cf.ThreadPoolExecutor(min(6, os.cpu_count() or 1)) as ex:
+        runs = ex.map(lambda d: subprocess.run([PY, str(HERE / "verify.py"), str(d)],
+                                               capture_output=True, text=True), bk.texts())
+        for d, r in zip(bk.texts(), runs):
+            print(f"  {'ok    ' if r.returncode == 0 else 'FAILED'}  {d.relative_to(REPO / 'books')}")
+            if r.returncode:
+                failed += 1
+                print((r.stdout + r.stderr).rstrip())
+    why = volume_problems(bk.dir) + bk.made()
+    for p in why:
+        print(f"  {p}")
+    print("FAILED" if failed or why else "OK")
+    return 1 if failed or why else 0
 
 
 def check_all(jobs):
