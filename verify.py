@@ -73,6 +73,37 @@ def strip_comments(s):
     return "\n".join(l for l in s.split("\n") if not l.lstrip().startswith("//"))
 
 
+def own_source(tei, jing, schema):
+    """A master that is its own source (no transcription beside it: Jerome's
+    commentaries, our own typing and translation): there is nothing to rebuild it
+    from, so its schema and its links are what can be checked. True if it passes."""
+    from lxml import etree
+    root = etree.parse(str(tei)).getroot()
+    ok = valid(tei, jing, schema, 1)
+    ids = {e.get("{http://www.w3.org/XML/1998/namespace}id") for e in root.iter(etree.Element)}
+    loose = [f"{k}={t}" for e in root.iter(etree.Element) for k in ("corresp", "resp", "target")
+             for t in (e.get(k) or "").split() if t.startswith("#") and t[1:] not in ids]
+    print(f"[2] every link inside it points at something: {not loose}")
+    for x in loose[:10]:
+        print("    ", x)
+    return ok and not loose
+
+
+def valid(tei, jing, schema, step):
+    if not (jing and schema and shutil.which("java")):
+        print(f"[{step}] schema validation skipped (no java, jing or tei_all.rng; "
+              "see --jing/--schema)")
+        return True
+    r = subprocess.run(["java", "-jar", jing, schema, str(tei)], capture_output=True, text=True)
+    errs = [l for l in (r.stdout + r.stderr).splitlines() if "error" in l]
+    if r.returncode and not errs:
+        errs = [(r.stdout + r.stderr).strip() or f"jing exited {r.returncode}"]
+    print(f"[{step}] valid against {Path(schema).name}: {not errs}")
+    for e in errs[:10]:
+        print("    ", e)
+    return not errs
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("book", help="book folder, e.g. books/william-perkins/christian-economy")
@@ -93,6 +124,10 @@ def main():
     tcp = src / a.tcp if a.tcp else sources.find(src)
     tei = src / (a.tei or next(p.name for p in src.glob("*.tei.xml")))
     chapters = book / "chapters" / "typ"
+    if tcp is None:
+        ok = own_source(tei, a.jing, a.schema)
+        print("OK" if ok else "FAILED")
+        sys.exit(0 if ok else 1)
     global LAYOUT_FILES
     from lxml import etree
     files = layout.book_layout(etree.parse(str(tei)).getroot(), layout.settings(tei))
@@ -163,19 +198,7 @@ def main():
     ok &= not ops
 
     # 4. schema
-    if a.jing and a.schema and shutil.which("java"):
-        r = subprocess.run(["java", "-jar", a.jing, a.schema, str(tei)],
-                           capture_output=True, text=True)
-        errs = [l for l in (r.stdout + r.stderr).splitlines() if "error" in l]
-        if r.returncode and not errs:
-            errs = [(r.stdout + r.stderr).strip() or f"jing exited {r.returncode}"]
-        print(f"[4] valid against {Path(a.schema).name}: {not errs}")
-        for e in errs[:10]:
-            print("    ", e)
-        ok &= not errs
-    else:
-        print("[4] schema validation skipped (no java, jing or tei_all.rng; "
-              "see --jing/--schema)")
+    ok &= valid(tei, a.jing, a.schema, 4)
 
     # 5. typst: the extracted chapters in a copy of the book folder, so
     # imports such as "../../common.typ" resolve

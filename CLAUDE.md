@@ -491,6 +491,11 @@ shared by the set. `note_pages = true` is for notes lettered afresh on each page
 print_check.py cannot follow: the print file publishes `[marker's page, first page, last page]` of
 each note as a `<note-pages>` metadata, and `fgb.note_faults` reads it with `typst query` (exact;
 Typst's own positions). site.json leaves a set out: books.freely.giving has nothing to list it under.
+A master may be **its own source** (Jerome's commentaries, our typing of the Latin with our
+translation: `source/` holds only the TEI): `verify.py` checks its schema and that its links point at
+something, and the set's record lists the TEI. `maker` in `volume.toml` names the set's own script that
+writes its print text from the masters; `--check` says whether the text is what they give, and is part of
+the verify gate. `./fgb check SET` runs both.
 
 **References turned at the end of the build** (`REFSTYLE` in a book's `editorial.py`; `refpass.py`,
 `refstyle.py --chains`; colophon 0.89.0, Gill's masters): `chapters/typ` keeps the references as

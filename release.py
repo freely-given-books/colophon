@@ -918,7 +918,8 @@ def run_gates(s, outdir, log=print, trial=False, epoch=None, verify=True, build=
     def verified():
         # each in a process of its own: a set has dozens
         with ThreadPoolExecutor(min(6, os.cpu_count() or 1)) as ex:
-            return [who(t) + p for t, ps in zip(texts, ex.map(gate_verify, texts)) for p in ps]
+            return [who(t) + p for t, ps in zip(texts, ex.map(gate_verify, texts))
+                    for p in ps] + bk.made()
     if texts and not modern:
         res["report"] = [who(t) + p for t in texts for p in gate_report(t)]
     dirty = unit_dirty(s)
@@ -1345,7 +1346,8 @@ def modern_table(d):
 def source_files(bk):
     """A book's source files: its TCP or ThML source, supplements and
     witnesses kept in source/ (not git-ignored)."""
-    files = [bk.tcp] if bk.tcp else []
+    # a master with no transcription beside it is its own source (Jerome's)
+    files = [bk.tcp] if bk.tcp else [bk.tei] if bk.tei.exists() else []
     for pat in SOURCE_EXTRA:
         files += sorted(bk.src.glob(pat))
     if bk.tcp:      # the transcriptions a supplement adds (<add src>)
