@@ -50,7 +50,7 @@ ALIASES = {
     "1 Kings": "1Ki 1Kgs 1King 1Kin", "2 Kings": "2Ki 2Kgs 2King 2Kin", "1 Chronicles": "1Ch 1Chr 1Chron 1Chro",
     "2 Chronicles": "2Ch 2Chr 2Chron 2Chro", "Ezra": "Ezr", "Nehemiah": "Neh Nehem", "Esther": "Est Esth Hester Hest",
     "Job": "", "Psalms": "Psa Ps Psal Psalm Pss", "Proverbs": "Pro Prov Pr",
-    "Ecclesiastes": "Ecc Eccl Eccles Ecclus Eccle", "Song of Solomon": "Song Sol Cant Canticles SS Cantic",
+    "Ecclesiastes": "Ecc Eccl Eccles Eccle", "Song of Solomon": "Song Sol Cant Canticles SS Cantic",
     "Isaiah": "Isa Isai Is Esa Esay", "Jeremiah": "Jer Jerem", "Lamentations": "Lam",
     "Ezekiel": "Eze Ezek Ezech Ezec", "Daniel": "Dan Da", "Hosea": "Hos Ho Ose", "Joel": "Joe",
     "Amos": "Amo Am", "Obadiah": "Oba Obad", "Jonah": "Jon Jonas", "Micah": "Mic", "Nahum": "Nah",

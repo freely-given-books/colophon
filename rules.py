@@ -42,6 +42,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from lxml import etree  # noqa: E402
 
+import layout  # noqa: E402
 import sweep  # noqa: E402
 from teitok import T  # noqa: E402
 
@@ -178,7 +179,12 @@ def note_references(book):
     """Each print file's notes, numbered as it sets them; a note citing "note N"
     must name one that exists, on the side it says (above, below), and about
     the same thing (a name or longer word in common with N or the text it
-    hangs on)."""
+    hangs on). A note of another book ("Orat. ii. 70, note 1") is not ours to
+    number: the book's editorial.py names such works in OUTSIDE_NOTES, a list of
+    regexes looked for from 80 characters before the
+    citation to 40 after it."""
+    cfg = layout.settings(Path(book) / "source" / "editorial.py")
+    outside = [re.compile(p) for p in cfg.get("OUTSIDE_NOTES", ())]
     out = []
     for pf in sorted(Path(book).glob("*.typ")):
         notes = []   # (file, number, the text it hangs on, the note)
@@ -204,6 +210,9 @@ def note_references(book):
         for f, n, before, body in notes:
             for m in NOTE_REF.finditer(body):
                 k, way = int(m.group(1)), m.group(2)
+                near = body[max(0, m.start() - 80):m.end() + 40]
+                if any(p.search(near) for p in outside):
+                    continue
                 where = f"{pf.name}: note {n} ({f.name}) cites note {k}"
                 if not 1 <= k <= len(notes) or k == n:
                     out.append(f"{where}, but the book's notes run 1-{len(notes)}"
