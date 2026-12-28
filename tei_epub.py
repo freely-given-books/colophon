@@ -51,6 +51,12 @@ Options:
                      contents to two levels (Apple Books misplaces the entries
                      after a third)
   --lang CODE        language of the text (default en)
+  --translator NAME  a translation's translator (dc:contributor, role trl)
+  --labels FILE      a translation's words for what the ebook sets itself, as JSON
+                     (translation.py): "labels" (contents, cover, title_page, start) and
+                     "layout", the English words of the book's layout (part pages, kickers,
+                     short titles) to that language's; also leaves out the outline marks, which
+                     are found by the English words "First", "Secondly"
   --identifier ID    dc:identifier (default: a UUID derived from title+author,
                      stable across rebuilds)
   --modified STAMP   dcterms:modified, e.g. 2026-09-30T00:00:00Z (default:
@@ -61,6 +67,7 @@ Options:
 
 import argparse
 import html
+import json
 import os
 import re
 import subprocess
@@ -74,7 +81,7 @@ from lxml import etree
 
 import layout
 from tei_to_html import (POINT_MARKS, add_text_args, divisions, epigraph_html, file_ident,
-                         outline_para, renderer, xhtml)
+                         is_rtl, outline_para, renderer, xhtml)
 
 MEDIA = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
          ".gif": "image/gif", ".svg": "image/svg+xml", ".css": "text/css",
@@ -127,13 +134,13 @@ def nest(heads):
     return top
 
 
-def nav_doc(title, tree, landmarks, lang, css):
+def nav_doc(title, tree, landmarks, lang, css, contents="Contents"):
     def ol(entries):
         return "<ol>" + "".join(
             f'<li><a href="{h}">{esc(t)}</a>{ol(k) if k else ""}</li>' for h, t, k in entries) + "</ol>"
     marks = "".join(f'<li><a epub:type="{k}" href="{f}">{esc(t)}</a></li>'
                     for k, f, t in landmarks)
-    body = [f'<nav epub:type="toc" id="toc" role="doc-toc"><h3>Contents</h3>{ol(tree)}</nav>',
+    body = [f'<nav epub:type="toc" id="toc" role="doc-toc"><h3>{esc(contents)}</h3>{ol(tree)}</nav>',
             f'<nav epub:type="landmarks" id="landmarks" hidden="hidden"><ol>{marks}</ol></nav>']
     return xhtml(title, body, css, lang)
 
@@ -437,6 +444,7 @@ def opf_doc(a, ident, modified, items, spine):
         f'<item id="{i}" href="{h}" media-type="{m}"' + (f' properties="{p}"' if p else "") + "/>"
         for i, h, m, p in items)
     spine_xml = "".join(f'<itemref idref="{i}"/>' for i in spine)
+    progression = ' page-progression-direction="rtl"' if is_rtl(a.lang) else ""
     cover_meta = '<meta name="cover" content="cover-image"/>' if a.cover else ""
     doc = ('<?xml version="1.0" encoding="utf-8"?>\n'
            f'<package xmlns="http://www.idpf.org/2007/opf" version="3.0" '
@@ -445,12 +453,48 @@ def opf_doc(a, ident, modified, items, spine):
            f'<dc:identifier id="bookid">{esc(ident)}</dc:identifier>'
            f"<dc:title>{esc(a.title)}</dc:title>"
            f"<dc:creator>{esc(a.author)}</dc:creator>"
+           + (f'<dc:contributor id="translator">{esc(a.translator)}</dc:contributor>'
+              '<meta refines="#translator" property="role" scheme="marc:relators">trl</meta>'
+              if a.translator else "") +
            f"<dc:language>{a.lang}</dc:language>"
            f'<meta property="dcterms:modified">{modified}</meta>{cover_meta}'
            f'</metadata><manifest>{manifest}</manifest>'
-           f'<spine toc="ncx">{spine_xml}</spine></package>\n')
+           f'<spine toc="ncx"{progression}>{spine_xml}</spine></package>\n')
     etree.fromstring(doc.encode("utf-8"))
     return doc
+
+
+LABELS = {"contents": "Contents", "cover": "Cover", "title_page": "Title Page",
+          "start": "Start of Content"}
+
+
+def layout_in_language(words, head, lines, part_page):
+    """A division's layout words (--labels "layout") in the translation's language: a part
+    page's title, a chapter's kicker, its short title in the contents. One with no translation
+    is said, and stays English on a part page or a kicker; a short title is dropped (the
+    chapter's own heading, translated, is in the contents instead)."""
+    def say(text):
+        plain = html.unescape(text)
+        if not words.get(plain):
+            print(f'warning: not translated ([layout] in translation.toml): "{plain}"')
+        return html.escape(words.get(plain) or plain, quote=False)
+    if part_page:
+        title = say(html.escape(head, quote=False))
+        return html.unescape(title), [
+            re.sub(r"(<h2[^>]*>).*?(</h2>)", lambda m: m.group(1) + title + m.group(2), x)
+            for x in lines]
+
+    def toc(m):
+        # the Modern's own short title, if there is one, is told by the same English words
+        w = words.get(html.unescape(m.group(1)))
+        return f' data-toc="{esc(w)}"' if w else ""
+    out = []
+    for x in lines:
+        x = re.sub(r'\sdata-toc="([^"]*)"(?:\sdata-toc-modern="[^"]*")?', toc, x)
+        if x.startswith('<p class="kicker">'):
+            x = '<p class="kicker">' + say(x[len('<p class="kicker">'):-len("</p>")]) + "</p>"
+        out.append(x)
+    return head, out
 
 
 def book_pages(a, k, tei, page, landmarks, notes_used, typst_root, multi):
@@ -479,12 +523,14 @@ def book_pages(a, k, tei, page, landmarks, notes_used, typst_root, multi):
         modern = {file_ident(p.relative_to(cdir).as_posix()): p for p in cdir.rglob("*.typ")}
     cfg = layout.settings(tei)
     # OUTLINE_MARKS: the Modern English points marked as the Classic's are, counted through the book
-    counts = [0] * len(POINT_MARKS) if cfg.get("OUTLINE_MARKS") else None
+    counts = [0] * len(POINT_MARKS) if cfg.get("OUTLINE_MARKS") and not a.words else None
     for n, (div_id, head, lines) in enumerate(divisions(root, r, cfg, a.files)):
         name = f"{pre}{div_id}.xhtml"
         # a part page (its own title only) stays; a layout file's id may begin "part-" too
         # (Religious Affections' part-1-01-the-text), so it is told by its section's class
         part_page = bool(lines) and 'class="part"' in lines[0]
+        if a.words:
+            head, lines = layout_in_language(a.words["layout"], head, lines, part_page)
         if part_page and a.part_title:
             print(f"warning: {tei}: a part page of its own ({head}) beside the part titles: "
                   "both are at the top level of the contents")
@@ -505,6 +551,9 @@ def book_pages(a, k, tei, page, landmarks, notes_used, typst_root, multi):
                 toc = f' data-toc="{toc.group(2) or toc.group(1)}"'   # the Modern's own short title, if any
                 frag = re.sub(r"<(h[1-6])\b", lambda m, a=toc: f"<{m.group(1)}{a}", frag, count=1)
             lines = [f'<section id="{div_id}">', frag, "</section>"]
+            if a.words:         # the page's own title: the translated heading, not the TEI's
+                hs = heading_ids(frag, "t", 6)[1]
+                head = hs[0][2] if hs else a.title
         page(pre + div_id, name, head, lines)
         ndiv += 1
         if n == 0 and k == 0 and not a.part_title:
@@ -537,10 +586,14 @@ def main():
     ap.add_argument("--files", action="append", default=[],
                     help="only the layout files under this path prefix (e.g. vol-1/); repeatable")
     ap.add_argument("--lang", default="en")
+    ap.add_argument("--translator")
+    ap.add_argument("--labels")
     ap.add_argument("--identifier")
     ap.add_argument("--modified")
     add_text_args(ap)
     a = ap.parse_args()
+    a.words = json.loads(Path(a.labels).read_text(encoding="utf-8")) if a.labels else None
+    label = {**LABELS, **((a.words or {}).get("labels") or {})}
     multi = len(a.tei) > 1
     if a.part_title and len(a.part_title) != len(a.tei):
         ap.error(f"--part-title: one per TEI ({len(a.tei)} TEIs, {len(a.part_title)} titles)")
@@ -592,7 +645,7 @@ def main():
         page("cover", "cover.xhtml", a.title,
              [f'<section id="cover" epub:type="cover" class="cover">'
               f'<img src="{cname}" alt="{esc(a.title)}"/></section>'])
-        landmarks.append(("cover", "cover.xhtml", "Cover"))
+        landmarks.append(("cover", "cover.xhtml", label["cover"]))
 
     if a.front:
         front = Path(a.front)
@@ -602,7 +655,7 @@ def main():
                 files[src] = path.read_bytes()
                 items.append((f"img-{n}", src, MEDIA[path.suffix.lower()], None))
         page("front", "front.xhtml", a.title, [frag])
-        landmarks.append(("titlepage", "front.xhtml", "Title Page"))
+        landmarks.append(("titlepage", "front.xhtml", label["title_page"]))
 
     for n, f in enumerate(a.before):
         extra_page(f, n, "before")
@@ -614,11 +667,13 @@ def main():
     for n, f in enumerate(a.after):
         extra_page(f, n, "after")
 
+    landmarks = [(k, f, label["start"] if k == "bodymatter" else t) for k, f, t in landmarks]
     tree = nest(heads)
     if any(k for _, _, kids in tree for _, _, k in kids):
         print("warning: the contents go deeper than two levels; Apple Books sets the "
               "entries after a third level one level too high (lower --toc-depth)")
-    files["nav.xhtml"] = nav_doc(a.title, tree, landmarks, a.lang, css_names).encode("utf-8")
+    files["nav.xhtml"] = nav_doc(a.title, tree, landmarks, a.lang, css_names,
+                                   label["contents"]).encode("utf-8")
     items.append(("nav", "nav.xhtml", "application/xhtml+xml", "nav"))
     files["toc.ncx"] = ncx_doc(a.title, ident, tree).encode("utf-8")
     items.append(("ncx", "toc.ncx", MEDIA[".ncx"], None))

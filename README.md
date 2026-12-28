@@ -59,6 +59,11 @@ parallel and must find each one as committed.
 `CLAUDE.md` holds the working notes: the TEI encodings, the book settings,
 every script's options, and what was learned on each book.
 
+`./fgb translation` starts, checks and builds a book in another language
+(`translation.py`).
+
+`CONTRIBUTING.md` says how to propose a change.
+
 ## License
 
 CC0 1.0 (public domain dedication), like the books.

@@ -965,3 +965,23 @@ and copied back into `chapters/typ`.
    still compares it with the source as loaded. Not every odd TCP word is a
    slip: Perkins' "aud" (twice) is a turned n in the print, kept in orig and
    corrected in reg.
+
+## Books in other languages (0.91.0)
+
+`translation.py` (`./fgb translation new|check|build|follow`) works on
+`translations/<lang>/<author>/<book>/` in the books repository, a tree of its own so that it
+never holds back a signed English edition; `release.py` leaves it out of `stable`.
+
+- `new` copies an English edition's chapters to be translated over, and writes the print file (the
+  chapters in the English print file's order, with its part titles and `<short>`/`<kicker>` marks),
+  the front page and `translation.toml`. Imports of a book's own helper files are named from the
+  repository's root.
+- `check` compares paragraphs (blank-line blocks), heading levels and footnotes file by file. A
+  chapter whose English has changed since (`[follows]`, SHA-256) is listed, not failed.
+- `build` uses the English TEI for the ebook's order, as the Modern does: `tei_epub.py --chapters
+  --lang --labels --translator`. The layout's own words (part pages, kickers, short titles) come from
+  `[layout]`. `OUTLINE_MARKS` is off, because it finds a point by the English words "First",
+  "Secondly".
+- An ebook in a right-to-left language says so on each page and in its spine (`is_rtl`).
+- Not done: books in volumes, print volumes and sets, sign-off and release, the web pages
+  (`epub_reader.py`'s own words are English).
