@@ -88,3 +88,10 @@ def test_note_references(tmp_path):
     (ch / "b.typ").write_text("Prague.#footnote[See note 1 below.] Then.#footnote[See note 9.]\n")
     found = rules.note_references(tmp_path)
     assert len(found) == 2 and "it is above" in found[0] and "run 1-4" in found[1]
+    # a note of another work, named in the book's settings; ours beside it is still checked
+    (ch / "b.typ").write_text("Prague.#footnote[Cf. Orat. ii. 70, note 2.] Then.#footnote[See note 9.]\n")
+    assert len(rules.note_references(tmp_path)) == 2
+    (tmp_path / "source").mkdir()
+    (tmp_path / "source" / "editorial.py").write_text('OUTSIDE_NOTES = [r"Orat\\."]\n')
+    found = rules.note_references(tmp_path)
+    assert len(found) == 1 and "cites note 9" in found[0]
