@@ -1941,6 +1941,8 @@ def stable_commit(rid, done, catalog_md, catalog_json, branch=BRANCH, extra=(),
                 drop.add("/".join(parts[:4]))
     for p in sorted(drop):
         g("rm", "-r", "--cached", "-q", p)
+    # translations have no sign-off yet (translation.py), so none is finished
+    g("rm", "-r", "--cached", "-q", "--ignore-unmatch", "translations")
     based = {s["slug"] for s in done} | {slug(m) for s in done for m in held_with(s["dir"])}
     for s0 in carried:
         # a one-book volume's books as they were at its sign-off, as its own folder

@@ -53,6 +53,9 @@ works from any folder.
                                   IMPORT.md for the site's Claude (export.py);
                                   --lulu FOLDER: Lulu's print-ready ZIPs for
                                   books whose covers are not built here
+  ./fgb translation [new|check|build|follow]
+                                  a book in another language, in
+                                  translations/<lang>/ (translation.py)
 
 BOOK is any part of the book's folder name ("gouge", "perkins", "simon");
 leave it out when you are inside the book's folder.
@@ -1474,6 +1477,8 @@ def main():
     p.add_argument("--headings", action="store_true",
                    help="where edition headings would break the deep outlines into sections")
     p.set_defaults(fn=cmd_outline)
+    import translation
+    translation.add_parser(sub)
     p = sub.add_parser("find")
     p.add_argument("args", nargs="+", metavar="[BOOK] WORD")
     p.set_defaults(fn=cmd_find)

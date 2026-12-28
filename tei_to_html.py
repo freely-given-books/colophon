@@ -962,13 +962,21 @@ def divisions(root, r, cfg=None, only=None):
         yield ident, html.unescape(r.title), lines
 
 
+# languages read from right to left (their pages say so; the ebook turns its pages that way)
+RTL = {"ar", "arc", "ckb", "dv", "fa", "he", "ku-Arab", "ps", "sd", "syr", "ug", "ur", "yi"}
+
+
+def is_rtl(lang):
+    return lang in RTL or lang.split("-")[0] in RTL or "-Arab" in lang
+
+
 def xhtml(title, body, css=(), lang="en"):
     """A complete XHTML document; raises if it is not well-formed."""
     links = "".join(f'<link rel="stylesheet" type="text/css" href="{html.escape(c)}"/>'
                     for c in css)
     doc = ("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!DOCTYPE html>\n"
            '<html xmlns="http://www.w3.org/1999/xhtml" '
-           f'xmlns:epub="http://www.idpf.org/2007/ops" lang="{lang}" xml:lang="{lang}">\n'
+           f'xmlns:epub="http://www.idpf.org/2007/ops" lang="{lang}" xml:lang="{lang}"{' dir="rtl"' if is_rtl(lang) else ''}>\n'
            f'<head><meta charset="utf-8"/><title>{html.escape(title)}</title>{links}</head>\n'
            "<body>\n" + "\n".join(body) + "\n</body>\n</html>\n")
     etree.fromstring(doc.encode("utf-8"))

@@ -45,9 +45,9 @@ def git(*args, check=True):
 
 
 def imported():
-    """Every (name, version) a book's Typst file imports from @local."""
+    """Every (name, version) a book's or a translation's Typst file imports from @local."""
     r = subprocess.run(["git", "-C", str(REPO), "grep", "--untracked", "-h", "-o",
-                        "-E", IMPORT_RE, "--", "books/*.typ"],
+                        "-E", IMPORT_RE, "--", "books/*.typ", "translations/*.typ"],
                        capture_output=True, text=True)
     found = set()
     for m in r.stdout.split():
