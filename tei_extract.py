@@ -143,6 +143,11 @@ class R:
         """A line break of a modern source (CCEL <br/>), with VERSE_LINEBREAKS."""
         return " \\ "
 
+    def section_mark(self, n):
+        """A section number of the print's margin: no text, a mark the book's .typ draws
+        (#show <secmark>)."""
+        return f'#metadata("{n}")<secmark>'
+
     def smallcaps(self, inner):
         """seg[@rend="smallcaps"] (CCEL's small capitals), as SMALLCAPS says:
         "strong" sets it bold (for a font without small capitals),
@@ -252,6 +257,10 @@ class R:
             return f"{lead}{self.smallcaps(inner.strip())}{trail}"
         if n == "lb" and getattr(self, "settings", {}).get("VERSE_LINEBREAKS"):
             return "" if trailing_lb(c) else self.linebreak()
+        if n == "milestone" and c.get("unit") == "section":
+            # the margin's section number (sources.sections)
+            skip = "print" if self.layer == "reg" else "edition"
+            return "" if c.get("ed") == skip else self.section_mark(c.get("n"))
         if n in ("pb", "lb", "milestone", "fw"):
             return ""
         if n == "table" and self.layer == "reg":

@@ -79,7 +79,8 @@ ROMAN = {"i": 1, "ii": 2, "iii": 3, "iv": 4, "v": 5, "vi": 6, "vii": 7, "viii": 
 # First, ...", "§. 53 2. That ...", "§. 29(2.) It ...": Owen's A Day of Sacred Rest), then
 # margin notes and labels (any short italic label, "Answ.", "Quest.", "Use.", unless the
 # book's outline.json names its own)
-SECTION = r"(?:§|Sect\.|SECT\.)\s?\.?\s?\d{1,3}(?!\d)\.?\s*"
+# ... or the mark of a margin's section number (tei_extract.section_mark)
+SECTION = r"(?:#metadata\(\"\d+\"\)<secmark>|(?:§|Sect\.|SECT\.)\s?\.?\s?\d{1,3}(?!\d)\.?\s*)"
 NOTE = r"#footnote\[(?:[^\[\]]|\[[^\]]*\])*\]\s*"
 LABEL = r"[A-Z][a-z]{0,6}\."
 

@@ -43,6 +43,7 @@ def load(path):
         sup = etree.parse(str(sup_path))
         splice(tree, sup)
         correct(tree, sup)
+        sections(tree, sup)
         add(tree, sup, sup_path.parent)
     return tree
 
@@ -236,6 +237,188 @@ def correct(tree, sup):
                 el.addnext(seg)
         if cs.find(T + "fix") is not None:
             revision(root, cid, cs.findtext(T + "desc"))
+    return tree
+
+
+BLOCKS = {T + n for n in ("p", "item", "head", "l", "cell")}
+# a mark this many letters into its block still stands beside the block's second line
+SECOND_LINE = 200
+
+
+def _block(el):
+    while el is not None and el.tag not in BLOCKS:
+        el = el.getparent()
+    return el
+
+
+def _text_before(block, mark):
+    """block's own text before mark (its notes and other marks left out)"""
+    out = []
+
+    def go(e):
+        if e is mark:
+            return True
+        if isinstance(e.tag, str) and e.tag not in (T + "note", T + "label"):
+            out.append(e.text or "")
+            for c in e:
+                if go(c):
+                    return True
+                out.append(c.tail or "")
+        return False
+    go(block)
+    return " ".join("".join(out).split())
+
+
+def _open_with(block, marks):
+    """Put the empty elements `marks` at the very start of block."""
+    k = 0
+    while k < len(block) and block[k].tag == T + "milestone" and not (block.text or "").strip() \
+            and not (block[k].tail or "").strip():
+        k += 1                                   # after a mark that opens it already
+    if k:
+        marks[-1].tail, block[k - 1].tail = block[k - 1].tail, None
+    else:
+        marks[-1].tail, block.text = (block.text or "").lstrip(), None
+    for i, m in enumerate(marks):
+        block.insert(k + i, m)
+
+
+def section_mark(n, printed=None):
+    """The empty element(s) for section number n: one <milestone unit="section"/>, or, where
+    the edition corrects the print's number, one for each (@ed "edition", "print"). A mark
+    the print lacks is not made."""
+    if printed is None or printed == n:
+        return [etree.Element(T + "milestone", unit="section", n=n)]
+    return [etree.Element(T + "milestone", unit="section", n=n, ed="edition"),
+            etree.Element(T + "milestone", unit="section", n=printed, ed="print")]
+
+
+def sections(tree, sup):
+    """The print's section numbers in the margin (TCP <label type="milestone">, "§. 5", keyed
+    in the middle of the line they stand beside), as the supplement's <sections> asks: each
+    becomes an empty <milestone unit="section" n="5"/> that opens its paragraph, so that no
+    sentence is broken by it.
+
+    A mark stands beside the first or second line of its paragraph; one keyed at the very
+    end of a longer paragraph belongs to the next.  Any other place must be named.
+
+      <mark pb="8" tcp="6" n="7" evidence=".."/>        the print's (or the keyer's) 6 is read 7
+          print="20"   what is printed, where the keyer misread it
+          k="2"        the 2nd mark with that number on the page
+          at="words"   it stands before these words (a place of its own)
+          in="note"    keyed as the first words of the margin note below it
+      <mark pb="4" n="6" at="Now Communion" evidence=".."/>   printed, not keyed"""
+    cs = sup.getroot().find(T + "sections")
+    if cs is None:
+        return tree
+    root = tree.getroot()
+    cid = cs.get(XML_ID)
+    found, page = {}, (None, None)
+    for el in root.iter(T + "pb", T + "label"):
+        if el.tag == T + "pb":
+            page = (el.get("n"), el.get("facs"))
+        elif el.get("type") == "milestone":
+            n = re.search(r"\d+", "".join(el.itertext()))
+            if n is None:
+                raise SystemExit(f"section mark without a number on p. {page[0]}")
+            found[el] = (page, n.group(0))
+    asked, new, noted = {}, [], []
+    for mk in cs.iter(T + "mark"):
+        if mk.get("in") == "note":
+            noted.append(mk)
+            continue
+        if mk.get("tcp") is None:
+            new.append(mk)
+            continue
+        hits = [e for e, (p, n) in found.items() if mk.get("pb") in p and n == mk.get("tcp")]
+        k = int(mk.get("k", 1))
+        if len(hits) < k or (len(hits) > 1 and not mk.get("k")) or hits[k - 1] in asked:
+            raise SystemExit(f"section mark {mk.get('tcp')} on p. {mk.get('pb')}: "
+                             f"found {len(hits)} times")
+        asked[hits[k - 1]] = mk
+
+    def place_at(mk, marks):
+        hits = [(el, attr, m) for el, attr in _page_texts(root, mk.get("pb"))
+                for m in re.finditer(_flex(mk.get("at")), getattr(el, attr) or "")]
+        if len(hits) != 1:
+            raise SystemExit(f"section mark on p. {mk.get('pb')}: {mk.get('at')!r} "
+                             f"found {len(hits)} times (needs exactly one)")
+        el, attr, m = hits[0]
+        text = getattr(el, attr)
+        block = _block(el if attr == "text" else el.getparent())
+        if attr == "text" and el is block and not text[:m.start()].strip():
+            return _open_with(block, marks)
+        setattr(el, attr, text[:m.start()])
+        marks[-1].tail = text[m.start():]
+        for i, x in enumerate(marks):
+            if attr == "text":
+                el.insert(i, x)
+            else:
+                (el if not i else marks[i - 1]).addnext(x)
+
+    for el, (page, tcp) in found.items():
+        mk = asked.get(el)
+        n = (mk.get("n") if mk is not None else None) or tcp
+        marks = section_mark(n, (mk.get("print") or tcp) if mk is not None else None)
+        block, parent = _block(el), el.getparent()
+        before = _text_before(block, el)
+        rest = "".join(x for x in block.itertext())
+        ends = not (el.tail or "").strip() and " ".join(rest.split()).endswith(
+            " ".join("".join(el.itertext()).split()))
+        # out of the line, its tail kept in place
+        prev, tail = el.getprevious(), el.tail or ""
+        if re.match(r"\s*[,;:.?!)]", tail):          # "Consolation §. 1; I come": no space left
+            tail = tail.lstrip()
+            if prev is not None:
+                prev.tail = (prev.tail or "").rstrip()
+            else:
+                parent.text = (parent.text or "").rstrip()
+        if prev is not None:
+            prev.tail = (prev.tail or "") + tail
+        else:
+            parent.text = (parent.text or "") + tail
+        el.tail = None
+        parent.remove(el)
+        if mk is not None and mk.get("at"):
+            place_at(mk, marks)
+            continue
+        if ends and len(before) > SECOND_LINE // 2 + 40:
+            block = next((b for b in block.xpath("following::*")
+                          if b.tag in (T + "p", T + "item")), None)
+        elif len(before) > SECOND_LINE or block is None:
+            raise SystemExit(f"section mark {tcp} on p. {page[0]} ({page[1]}) stands {len(before)} letters "
+                             "into its paragraph: give its place (at=)")
+        _open_with(block, marks)
+    for mk in noted:
+        # (keyed= its own words, where the mark itself was misread: "9. 19." for "§. 19.")
+        rx = re.compile(rf"\s*{re.escape(mk.get('keyed'))}\s*" if mk.get("keyed") else
+                        rf"\s*§\s*\.?\s*{mk.get('tcp')}\s*\.?\s*")
+        hits = [el for el, attr in _page_texts(root, mk.get("pb"))
+                if attr == "text" and el.tag == T + "note" and rx.match(el.text)]
+        if len(hits) != 1:
+            raise SystemExit(f"section mark {mk.get('tcp')} in a note on p. {mk.get('pb')}: "
+                             f"found {len(hits)} times")
+        note = hits[0]
+        note.text = rx.sub("", note.text, count=1)
+        marks = section_mark(mk.get("n") or mk.get("tcp"), mk.get("tcp"))
+        if mk.get("at"):
+            place_at(mk, marks)
+        elif len(_text_before(_block(note), note)) > SECOND_LINE:
+            raise SystemExit(f"section mark {mk.get('tcp')} on p. {mk.get('pb')}: "
+                             "give its place (at=)")
+        else:
+            _open_with(_block(note), marks)
+        if not len(note) and not note.text:       # nothing else in it: no note
+            prev, parent = note.getprevious(), note.getparent()
+            if prev is not None:
+                prev.tail = (prev.tail or "").rstrip() + (note.tail or "")
+            else:
+                parent.text = (parent.text or "").rstrip() + (note.tail or "")
+            note.tail = None
+            parent.remove(note)
+    for mk in new:
+        place_at(mk, section_mark(mk.get("n")))
+    revision(root, cid, cs.findtext(T + "desc"))
     return tree
 
 

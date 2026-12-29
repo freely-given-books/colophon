@@ -62,6 +62,11 @@ def _bracket_arg(s, i):
     raise ValueError("unbalanced [ in: " + s[i:i + 60])
 
 
+# a section number of the print's margin (tei_extract.section_mark): the source has it, the
+# review does not decide it
+SECMARK = re.compile(r'#metadata\("[^"]*"\)<secmark>')
+
+
 def _scan(s, out_body, notes, italic=False, in_note=None, buf=None, sp_state=None):
     """Walk inline Typst markup, appending words to out_body (or the current
     note's toks). Handles \\escapes, _italic_, #emph[ #strong[ #super[
@@ -108,6 +113,10 @@ def _scan(s, out_body, notes, italic=False, in_note=None, buf=None, sp_state=Non
             i += 1
             continue
         if c == "#":
+            m = SECMARK.match(s, i)         # the margin's section number: no text
+            if m:
+                i = m.end()
+                continue
             m = re.match(r"#linebreak\(\)", s[i:])
             if m:
                 buf.append((" ", italic))
