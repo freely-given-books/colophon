@@ -107,3 +107,13 @@ def test_page_is_the_readers(tmp_path):
         assert s in t
     # the language switches are in the bar, not in the settings
     assert t.index('class="langsel"') < t.index('id="settings"')
+
+
+def test_numbered_sections():
+    """a translated book with no === headings: its divisions are the numbered paragraphs both languages keep
+    (Augustine's Homilies on First John); with headings, a numbered paragraph divides nothing"""
+    title, secs = parallel.head_sections("= Homily 1\n\n_1 John 1_\n\n1\\. What was\n\nmore\n\n2. And we saw")
+    assert title == "Homily 1" and len(secs) == 3
+    assert "What was" in secs[1] and "more" in secs[1] and "we saw" in secs[2]
+    _, secs = parallel.head_sections("= I\n\n=== A head\n\n1. one\n\n2. two")
+    assert len(secs) == 2

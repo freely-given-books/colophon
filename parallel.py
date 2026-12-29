@@ -285,10 +285,15 @@ def head_sections(text):
     divisions of the original, which the English keeps one for one); text before the first
     heading is section 0's."""
     title, secs = "", [[]]
+    # a book with no === headings (Augustine's Homilies on First John): its divisions are the
+    # numbered paragraphs both languages keep ("12\\. ...")
+    numbered = not re.search(r"(?m)^===", text)
     for p in re.split(r"\n\s*\n", text):
         p = p.strip()
         if not p or p.startswith("//"):
             continue
+        if numbered and re.match(r"\d+\\?\. ", p):
+            secs.append([])
         if p.startswith("==="):
             secs.append([f'<h3 class="sh">{typ_html(p.lstrip("= ").strip())}</h3>'])
         elif p.startswith("="):

@@ -229,7 +229,8 @@ translation, division for division. Its `EPUB["lang"]` (`"la"`, `"cs"`) is passe
 (the Modern EPUB is English whatever the Classic's); `SOURCE_LABEL` in `editorial.py` names the source in
 the TEI header in place of "the CCEL text"; a ThML file's `DC.Language` names its `langUsage`
 (`thml_to_tei.LANGUAGES`). `build_web` gives it `<stem>-parallel.html` (`parallel.py --translated
-LANGUAGE`): chapters/typ beside chapters/modern, a row per `===` division (a different count stops the
+LANGUAGE`): chapters/typ beside chapters/modern, a row per `===` division, or per
+numbered paragraph ("12\\. ...") in a chapter without headings (0.95.0; Augustine's First John) (a different count stops the
 build), our notes as numbers in the text and a list under each row, the original in the Latin column
 whatever its language, `EPUB["parallel_label"]` under its name; its "English reader" is the Modern's.
 The site shows this page in place of Then & Now (commonwealpress `editionLabels`).
