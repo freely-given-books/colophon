@@ -948,7 +948,9 @@ def divisions(root, r, cfg=None, only=None):
                 # after it nest under it in the contents)
                 pid = "part-" + re.sub(r"[^a-z0-9]+", "-", f["part"].lower()).strip("-")
                 title = html.escape(f["part"], quote=False)
-                yield pid, f["part"], [f'<section id="{pid}" class="part">',
+                # the Modern English edition's own part title, which tei_epub.py sets or takes out
+                own = f' data-modern="{html.escape(f["part_modern"])}"' if f.get("part_modern") else ""
+                yield pid, f["part"], [f'<section id="{pid}" class="part"{own}>',
                                        f"<h2>{title}</h2>", "</section>"]
             ident = file_ident(f["file"])
             lines = r.layout_file(f, ident)

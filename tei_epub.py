@@ -468,6 +468,19 @@ LABELS = {"contents": "Contents", "cover": "Cover", "title_page": "Title Page",
           "start": "Start of Content"}
 
 
+def own_part_title(head, lines, modern):
+    """A part page whose layout file gives the Modern English edition its own title ("part_modern"):
+    that title in the Modern, the Classic's in every other ebook; the note of it is taken out."""
+    m = re.search(r'\sdata-modern="([^"]*)"', lines[0])
+    if not m:
+        return head, lines
+    lines = [lines[0].replace(m.group(0), "")] + lines[1:]
+    if modern:
+        head = html.unescape(m.group(1))
+        lines = [re.sub(r"<h2>.*</h2>", lambda _: f"<h2>{html.escape(head, quote=False)}</h2>", x) for x in lines]
+    return head, lines
+
+
 def layout_in_language(words, head, lines, part_page):
     """A division's layout words (--labels "layout") in the translation's language: a part
     page's title, a chapter's kicker, its short title in the contents. One with no translation
@@ -529,6 +542,8 @@ def book_pages(a, k, tei, page, landmarks, notes_used, typst_root, multi):
         # a part page (its own title only) stays; a layout file's id may begin "part-" too
         # (Religious Affections' part-1-01-the-text), so it is told by its section's class
         part_page = bool(lines) and 'class="part"' in lines[0]
+        if part_page:
+            head, lines = own_part_title(head, lines, bool(chapters) and not a.words)
         if a.words:
             head, lines = layout_in_language(a.words["layout"], head, lines, part_page)
         if part_page and a.part_title:
