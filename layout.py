@@ -29,6 +29,9 @@ the TEI root element and returning a list of files, in reading order:
                                            # space after (Watson)
      "part": None,                         # optional: a part heading before this
                                            # file (ebook only; print sets its own)
+     "part_modern": None,                  # optional: the Modern English edition's own
+                                           # words for it (Owen's "Communion with the
+                                           # Holy Spirit" for the Classic's Holy Ghost)
      "epigraph": None,                     # optional: (reference, verse) printed
                                            # elements (heads: Edwards's 1 Pet 1:8 over
                                            # Part I) set as the file's scripture
