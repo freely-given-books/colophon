@@ -435,6 +435,12 @@ def files(book, cfg):
     return out
 
 
+def label(f, book):
+    """A file's name as outline.json keys it: with its folder where the chapters lie in
+    folders ("part-1/chapter-01.typ": Owen's Communion with God has three first chapters)."""
+    return f.relative_to(Path(book) / "chapters" / "typ").as_posix()
+
+
 def tree(rows, name):
     yield f"== {name}"
     for r in rows:
@@ -490,20 +496,21 @@ def run(book, json_out=None, write_files=False, headings=False):
         # first pass: the outermost mark the witness uses for the book's numbered points
         cfg["_witness"] = Witness(Path(book) / "source" / cfg["witness"])
         ranks = [r["witness"] for f in files(book, cfg)
-                 for r in infer(f.name, f.read_text(), cfg) if r.get("witness") is not None]
+                 for r in infer(label(f, book), f.read_text(), cfg) if r.get("witness") is not None]
         cfg["_wmin"] = min(ranks, default=0)
         cfg["_witness"].at = 0
     result, amb = {}, 0
     for f in files(book, cfg):
-        rows = infer(f.name, f.read_text(), cfg)
-        result[f.name] = rows
+        name = label(f, book)
+        rows = infer(name, f.read_text(), cfg)
+        result[name] = rows
         amb += sum(1 for r in rows if r.get("ambiguous"))
         if headings:
             for r, under in propose_headings(rows):
-                print(f"{f.name}:{r['line']}  (level {r['level']}, {under} under it)  "
+                print(f"{name}:{r['line']}  (level {r['level']}, {under} under it)  "
                       f"{re.sub(r'#\\w+\\[|\\]', '', r['text'])[:80]}")
             continue
-        for line in tree(rows, f.name):
+        for line in tree(rows, name):
             print(line)
         if write_files:
             write(f, rows)
