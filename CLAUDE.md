@@ -966,6 +966,10 @@ and copied back into `chapters/typ`.
    still compares it with the source as loaded. Not every odd TCP word is a
    slip: Perkins' "aud" (twice) is a turned n in the print, kept in orig and
    corrected in reg.
+   The margin's section numbers (TCP `label[@type="milestone"]`, keyed in the
+   middle of a line) are lifted to the head of their paragraphs, corrected and
+   completed by the supplement's `<sections>` (`sources.sections()`): Owen's
+   Communion with God, drawn by the books' `scripts/section_marks.typ`.
 
 ## Books in other languages (0.91.0)
 

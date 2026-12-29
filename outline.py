@@ -79,7 +79,8 @@ ROMAN = {"i": 1, "ii": 2, "iii": 3, "iv": 4, "v": 5, "vi": 6, "vii": 7, "viii": 
 # First, ...", "§. 53 2. That ...", "§. 29(2.) It ...": Owen's A Day of Sacred Rest), then
 # margin notes and labels (any short italic label, "Answ.", "Quest.", "Use.", unless the
 # book's outline.json names its own)
-SECTION = r"(?:§|Sect\.|SECT\.)\s?\.?\s?\d{1,3}(?!\d)\.?\s*"
+# ... or the mark of a margin's section number (tei_extract.section_mark)
+SECTION = r"(?:#metadata\(\"\d+\"\)<secmark>|(?:§|Sect\.|SECT\.)\s?\.?\s?\d{1,3}(?!\d)\.?\s*)"
 NOTE = r"#footnote\[(?:[^\[\]]|\[[^\]]*\])*\]\s*"
 LABEL = r"[A-Z][a-z]{0,6}\."
 
@@ -202,9 +203,9 @@ def announced(rows):
 # (1st.) [1st.])
 WITNESS_MARKS = [
     ("roman", r"[IVX]{1,4}\."), ("digit", r"\d{1,2}\."), ("paren", r"\(\d{1,2}\.?\)"),
-    ("bracket", r"\[\d{1,2}\.?\]"), ("ord", r"\d{1,2}(?:st|nd|rd|th|dly|ly)\.?"),
-    ("paren-ord", r"\(\d{1,2}(?:st|nd|rd|th|dly|ly)\.?\)"),
-    ("bracket-ord", r"\[\d{1,2}(?:st|nd|rd|th|dly|ly)\.?\]"),
+    ("bracket", r"\[\d{1,2}\.?\]"), ("ord", r"\d{1,2}(?:st|nd|rd|thly|th|dly|ly)\.?"),
+    ("paren-ord", r"\(\d{1,2}(?:st|nd|rd|thly|th|dly|ly)\.?\)"),
+    ("bracket-ord", r"\[\d{1,2}(?:st|nd|rd|thly|th|dly|ly)\.?\]"),
 ]
 WITNESS_WINDOW = 400      # paragraphs ahead of the last match to look in
 WITNESS_MATCH = 0.5       # similarity of the opening words to count as the same paragraph
@@ -434,6 +435,12 @@ def files(book, cfg):
     return out
 
 
+def label(f, book):
+    """A file's name as outline.json keys it: with its folder where the chapters lie in
+    folders ("part-1/chapter-01.typ": Owen's Communion with God has three first chapters)."""
+    return f.relative_to(Path(book) / "chapters" / "typ").as_posix()
+
+
 def tree(rows, name):
     yield f"== {name}"
     for r in rows:
@@ -489,20 +496,21 @@ def run(book, json_out=None, write_files=False, headings=False):
         # first pass: the outermost mark the witness uses for the book's numbered points
         cfg["_witness"] = Witness(Path(book) / "source" / cfg["witness"])
         ranks = [r["witness"] for f in files(book, cfg)
-                 for r in infer(f.name, f.read_text(), cfg) if r.get("witness") is not None]
+                 for r in infer(label(f, book), f.read_text(), cfg) if r.get("witness") is not None]
         cfg["_wmin"] = min(ranks, default=0)
         cfg["_witness"].at = 0
     result, amb = {}, 0
     for f in files(book, cfg):
-        rows = infer(f.name, f.read_text(), cfg)
-        result[f.name] = rows
+        name = label(f, book)
+        rows = infer(name, f.read_text(), cfg)
+        result[name] = rows
         amb += sum(1 for r in rows if r.get("ambiguous"))
         if headings:
             for r, under in propose_headings(rows):
-                print(f"{f.name}:{r['line']}  (level {r['level']}, {under} under it)  "
+                print(f"{name}:{r['line']}  (level {r['level']}, {under} under it)  "
                       f"{re.sub(r'#\\w+\\[|\\]', '', r['text'])[:80]}")
             continue
-        for line in tree(rows, f.name):
+        for line in tree(rows, name):
             print(line)
         if write_files:
             write(f, rows)

@@ -146,7 +146,7 @@ OL_TYPE = {"1.": "1", "1)": "1", "I.": "I", "i.": "i", "i)": "i",
 # OUTLINE_MARKS: a paragraph's opening ordinal (after any inline tags) and its marks by level
 # the print's section number a point may be run in after ("§. 16 First, ..."): the mark goes
 # after it, before the point it names (outline.SECTION)
-POINT_SECTION = re.compile(rf"(?:<[^>]+>)*{outline.SECTION}")
+POINT_SECTION = re.compile(rf"(?:<[^>]+>)*{outline.SECTION}(?:</span>\s*)?")
 POINT_OPENING = re.compile(r"((?:<[^>]+>)*)([A-Za-z]+)[,.:;]")
 POINT_MARKS = ["{n}.", "({n}.)", "[{n}.]", "{n}{s}.", "({n}{s}.)"]
 # a printed figure opening a point: 1. (1.) [1.] 1st. (1st.)
@@ -257,6 +257,10 @@ class HtmlR(R):
     def summary_space(self):
         """SUMMARY_SPACE: a space after a printed summary in the text (as tei_extract)."""
         return self.layer == "reg" and getattr(self, "settings", {}).get("SUMMARY_SPACE")
+
+    def section_mark(self, n):
+        """A section number of the print's margin, set small before its paragraph's words."""
+        return f'<span class="secmark">§ {n}</span> '
 
     def smallcaps(self, inner):
         how = getattr(self, "settings", {}).get("SMALLCAPS")
