@@ -203,9 +203,9 @@ def announced(rows):
 # (1st.) [1st.])
 WITNESS_MARKS = [
     ("roman", r"[IVX]{1,4}\."), ("digit", r"\d{1,2}\."), ("paren", r"\(\d{1,2}\.?\)"),
-    ("bracket", r"\[\d{1,2}\.?\]"), ("ord", r"\d{1,2}(?:st|nd|rd|th|dly|ly)\.?"),
-    ("paren-ord", r"\(\d{1,2}(?:st|nd|rd|th|dly|ly)\.?\)"),
-    ("bracket-ord", r"\[\d{1,2}(?:st|nd|rd|th|dly|ly)\.?\]"),
+    ("bracket", r"\[\d{1,2}\.?\]"), ("ord", r"\d{1,2}(?:st|nd|rd|thly|th|dly|ly)\.?"),
+    ("paren-ord", r"\(\d{1,2}(?:st|nd|rd|thly|th|dly|ly)\.?\)"),
+    ("bracket-ord", r"\[\d{1,2}(?:st|nd|rd|thly|th|dly|ly)\.?\]"),
 ]
 WITNESS_WINDOW = 400      # paragraphs ahead of the last match to look in
 WITNESS_MATCH = 0.5       # similarity of the opening words to count as the same paragraph
