@@ -154,6 +154,12 @@ DASH = "\u2014"          # what "--" becomes; " \u2014 " for a spaced dash
 AUTHOR = None
 
 
+# Letters on both sides of a <pb/> with no space between: one word broken over
+# the page (True) or two words whose space the transcriber left out (False: TCP).
+# None: by the source, True for ThML (our own typing and CCEL's), False for TCP.
+PAGE_BREAK_IN_WORDS = None
+
+
 # What the source is ("tcp" or "thml"), for the header; set by main().
 SOURCE_KIND = "tcp"
 # A ThML source that is not CCEL's (our own transcription: Wyclif's Latin, Hus's Czech, the
@@ -172,7 +178,8 @@ def load_tables(path):
                  "EXPAND_ETC", "ITALIC_SENTENCE_QUIRK", "DROP_CAP_CASE", "DROP_CAP_NAMES",
                  "MODERNIZE", "TYPOGRAPHY", "DASH", "AUTHOR", "QUOTE_START_CASE",
                  "OPENING_SMALLCAPS", "SMALLCAPS_PHRASES", "DIAGRAM_LISTS",
-                 "PARALLEL_TABLES", "MODERNIZE_FILLS", "EMENDATION_PAIRS", "SOURCE_LABEL"):
+                 "PARALLEL_TABLES", "MODERNIZE_FILLS", "EMENDATION_PAIRS", "SOURCE_LABEL",
+                 "PAGE_BREAK_IN_WORDS"):
         if name in ns:
             g[name] = ns[name]
     # the book's own spellings, over the shared table (e.g. Gouge keeps

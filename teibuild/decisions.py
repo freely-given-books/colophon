@@ -167,11 +167,14 @@ def broken_word(ts, new):
     """A word broken at a line-end hyphen with page furniture between its
     halves ("keep-" | catchword, page break, running head | "ing"): the
     tokenizer keeps the halves apart, so the <pb> and <fw> stay outside any
-    <choice>. The review reads the whole word; when the halves' readings put
-    together give it, nothing was decided."""
+    <choice>. So with a word keyed whole around a page break ("cha<pb/>ritatem",
+    machine.page_break_spaces). The review reads the whole word; when the halves'
+    readings put together give it, nothing was decided."""
     if len(new) != 1:
         return False
     for t in ts[:-1]:
+        if t.kind == "word" and t.extra.get("runs_on"):
+            continue
         last = next((p for p in reversed(t.pieces) if not isinstance(p, tuple)), None)
         if t.kind != "word" or last is None or isinstance(last, str) or \
                 local(last) != "g" or \

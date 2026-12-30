@@ -128,9 +128,12 @@ def compute_auto(toks):
 
 
 def page_break_spaces(toks):
-    """A page break keyed between two words with no space (A47561:
-    "leaſt<pb n="14"/>to"): the word space the printed page break stands for,
-    as an #auto spacing reading."""
+    """A page break keyed with no space beside it (A47561: "leaſt<pb n="14"/>to"):
+    the word space the printed page break stands for, as an #auto spacing reading.
+    Between two pieces of a word there is none to add: a ThML source keys a word
+    that runs over the page as "cha<pb/>ritatem" (settings: PAGE_BREAK_IN_WORDS)."""
+    in_words = S.SOURCE_KIND == "thml" if S.PAGE_BREAK_IN_WORDS is None else S.PAGE_BREAK_IN_WORDS
+
     def walk(ts):
         for t in ts:
             if t.kind == "container":
@@ -140,6 +143,9 @@ def page_break_spaces(toks):
             if pb.kind == "atom" and pb.el is not None and local(pb.el) == "pb" \
                     and a.kind in ("word", "punct") and b.kind in ("word", "container") \
                     and not (b.kind == "container" and local(b.el) == "note"):
+                if in_words and a.kind == "word" and b.kind == "word":
+                    a.extra["runs_on"] = True        # the review reads one word (decisions.broken_word)
+                    continue
                 s = Tok("spacing", [""])
                 s.reg, s.resp, s.parent = " ", "#auto", pb.parent
                 ts.insert(i + 1, s)

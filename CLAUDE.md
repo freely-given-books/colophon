@@ -180,7 +180,11 @@ unwrapped; CCEL's index lists. CCEL can drop a line: compare it with the
 printed edition it follows (Goold's scan on archive.org) as well as with
 the early text. CCEL keys some footnotes after the word space ("was
 <note/>ready"); a modern text (`TYPOGRAPHY`) moves that space after the
-note as `#auto` spacing readings (`note_spaces`).
+note as `#auto` spacing readings (`note_spaces`). A word that runs over a
+page is keyed whole around the break ("cha<pb/>ritatem") and stays one word
+(0.96.0); a TCP text leaves out the space between two words there
+("leaſt<pb/>to"), so the machine adds it (`page_break_spaces`).
+`PAGE_BREAK_IN_WORDS` in editorial.py says otherwise for one book.
 
 ## Commands
 
