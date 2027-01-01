@@ -147,7 +147,7 @@ OL_TYPE = {"1.": "1", "1)": "1", "I.": "I", "i.": "i", "i)": "i",
 # the print's section number a point may be run in after ("§. 16 First, ..."): the mark goes
 # after it, before the point it names (outline.SECTION)
 POINT_SECTION = re.compile(rf"(?:<[^>]+>)*{outline.SECTION}(?:</span>\s*)?")
-POINT_OPENING = re.compile(r"((?:<[^>]+>)*)([A-Za-z]+)[,.:;]")
+POINT_OPENING = re.compile(r"((?:<[^>]+>)*)([A-Za-z]+)(?:</[^>]+>)*[,.:;]")
 POINT_MARKS = ["{n}.", "({n}.)", "[{n}.]", "{n}{s}.", "({n}{s}.)"]
 # a printed figure opening a point: 1. (1.) [1.] 1st. (1st.)
 POINT_FIGURE = re.compile(r"((?:<[^>]+>)*)(?P<open>[(\[])?(?P<n>\d{1,2})(?P<sfx>st|nd|rd|th|d)?\."
@@ -186,7 +186,9 @@ def mark_point(lvl, t, counts):
             return None, t
         n = counts[k] + 1 if key == "lastly" else outline.ORDINAL_WORDS[key]
         counts[k:] = [n] + [0] * (len(counts) - k - 1)
-        word = f'<span class="smallcaps">{m.group(2)}</span>' if lvl == 0 else m.group(2)
+        # small capitals at the top level, unless the print's own already hold the word (Owen's "Eighthly")
+        small = lvl == 0 and 'class="smallcaps' not in m.group(1)
+        word = f'<span class="smallcaps">{m.group(2)}</span>' if small else m.group(2)
         return (f"point point{k}", f'<span class="omark">{point_mark(k, n)}</span> '
                 f"{m.group(1)}{word}{t[m.end(2):]}")
     f = POINT_FIGURE.match(t)
